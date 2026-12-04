@@ -1053,10 +1053,12 @@ class AutoBQApp:
             new_exe = current_exe + ".new"
             urllib.request.urlretrieve(exe_url, new_exe)
 
+            exe_name = os.path.basename(current_exe)
             bat_path = os.path.join(get_app_dir(), "update_autobq.bat")
             with open(bat_path, "w", encoding="utf-8") as bf:
                 bf.write(
                     f'@echo off\n'
+                    f'taskkill /F /IM "{exe_name}" /T > nul 2>&1\n'
                     f'timeout /t 2 /nobreak > nul\n'
                     f'move /y "{new_exe}" "{current_exe}"\n'
                     f'start "" "{current_exe}"\n'

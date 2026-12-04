@@ -1,0 +1,30 @@
+name: Build Windows EXE
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install pypdf openpyxl pyinstaller
+
+      - name: Build AutoBQ_Generator.exe
+        run: pyinstaller --noconsole --onefile --name "AutoBQ_Generator" auto_bq_gui.py
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v7
+        with:
+          name: AutoBQ_Generator_Windows
+          path: dist/AutoBQ_Generator.exe
+          archive: false

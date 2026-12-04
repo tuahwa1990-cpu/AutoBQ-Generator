@@ -1,8 +1,11 @@
-name: Build Windows EXE
+name: Build & Release Windows EXE
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -22,8 +25,22 @@ jobs:
       - name: Build AutoBQ_Generator.exe
         run: pyinstaller --noconsole --onefile --name "AutoBQ_Generator" auto_bq_gui.py
 
-      - name: Upload EXE
+      - name: Extract App Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path auto_bq_gui.py -Pattern 'APP_VERSION = "([^"]+)"').Matches.Groups[1].Value
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AutoBQ_Generator_Windows
           path: dist/AutoBQ_Generator.exe
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: AutoBQ Generator v${{ steps.ver.outputs.version }}
+          files: dist/AutoBQ_Generator.exe

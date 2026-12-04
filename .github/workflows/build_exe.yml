@@ -2,7 +2,7 @@ name: Build & Release Windows EXE
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, 'naik-taraf-**' ]
 
 permissions:
   contents: write
@@ -21,10 +21,9 @@ jobs:
           architecture: 'x64'
 
       - name: Install dependencies
-        run: python -m pip install --upgrade pip && pip install pypdf openpyxl pyinstaller
-
-      - name: Build AutoBQ_Generator.exe
-        run: pyinstaller --noconsole --onefile --clean --name "AutoBQ_Generator" auto_bq_gui.py
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
 
       - name: Extract App Version
         id: ver
@@ -33,16 +32,34 @@ jobs:
           $v = (Select-String -Path auto_bq_gui.py -Pattern 'APP_VERSION = "([^"]+)"').Matches.Groups[1].Value
           echo "version=$v" >> $env:GITHUB_OUTPUT
 
+      - name: Build AutoBQ_Generator.exe
+        run: pyinstaller --noconsole --onefile --clean --name "AutoBQ_Generator" --icon autobq.ico --add-data "autobq.ico;." --collect-all tkinterdnd2 --collect-all reportlab auto_bq_gui.py
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.ver.outputs.version }} installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # Dizipkan: pengemaskini v2.2.0 mengambil mana-mana .exe dalam keluaran.
+          Compress-Archive -Path dist\AutoBQ_Setup_*.exe -DestinationPath dist\AutoBQ_Setup_${{ steps.ver.outputs.version }}.zip
+
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AutoBQ_Generator_Windows
-          path: dist/AutoBQ_Generator.exe
+          path: |
+            dist/AutoBQ_Generator.exe
+            dist/AutoBQ_Setup_*.zip
 
       - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
           name: AutoBQ Generator v${{ steps.ver.outputs.version }}
-          files: dist/AutoBQ_Generator.exe
+          body_path: NOTA_KELUARAN.md
+          files: |
+            dist/AutoBQ_Generator.exe
+            dist/AutoBQ_Setup_*.zip
           make_latest: true

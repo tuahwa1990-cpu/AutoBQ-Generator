@@ -1,1096 +1,801 @@
-import os
-import sys
-import re
+"""Auto BQ Generator - antara muka desktop."""
+import copy
+import ctypes
 import json
-import urllib.request
+import os
 import subprocess
+import sys
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
-from pypdf import PdfReader
-import openpyxl
-from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
+import urllib.error
+import urllib.request
+import webbrowser
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
-APP_VERSION = "2.2.0"
+import bq_core as core
+
+try:
+    from tkinterdnd2 import DND_FILES, TkinterDnD
+except ImportError:
+    TkinterDnD = None
+
+APP_VERSION = "3.0.0"
 GITHUB_REPO = "tuahwa1990-cpu/AutoBQ-Generator"
+EXE_ASSET = "AutoBQ_Generator.exe"
+FONT = "Segoe UI"
 
-
-def get_app_dir():
-    if getattr(sys, "frozen", False):
-        return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.abspath(__file__))
-
-
-RATES_FILE = os.path.join(get_app_dir(), "rates_db.json")
-
-DEFAULT_SPECS = {
-    "TRAFFIC LIGHT CONTROLLER CABINET": {
-        "section": "TRAFFIC LIGHT CONTROLLER & ACCESSORIES",
-        "subhead": "Traffic light Controller",
-        "unit": "No.",
-        "rate": "=21600+1300+1500+4500",
-        "desc": (
-            "Supply, deliver and install microprocessor-based fully vehicle-actuated traffic signal controller "
-            "c/w modular construction, manual control panel, vehicle detector interface, multiplan, semi and "
-            "full vehicle-actuated (VA), fixed-time and amber flashing modes, real-time clock, USB/Bluetooth "
-            "programming interface, fault and event logging, remote monitoring, Greenwave linking capability, "
-            "weatherproof cabinet, concrete plinth, earthing, surge protection and testing & commissioning "
-            "in accordance with drawings and specifications."
-        ),
-    },
-    "TNB KIOSK": {
-        "section": "TRAFFIC LIGHT CONTROLLER & ACCESSORIES",
-        "subhead": "Power Supply / TNB Kiosk",
-        "unit": "No.",
-        "rate": 3200.00,
-        "desc": (
-            "Supply, deliver, install and commission weatherproof TNB meter/feeder kiosk c/w incoming isolator, "
-            "protection switchgear, concrete plinth, earthing and all necessary accessories in accordance with "
-            "drawings and specifications."
-        ),
-    },
-    "AI PANEL": {
-        "section": "TRAFFIC LIGHT CONTROLLER & ACCESSORIES",
-        "subhead": "AI Traffic Processing Panel",
-        "unit": "No.",
-        "rate": 8500.00,
-        "desc": (
-            "Supply, deliver, install, configure and commission AI traffic processing panel c/w industrial "
-            "enclosure, power supply, network switch, surge protection and full integration with traffic signal "
-            "system in accordance with drawings and specifications."
-        ),
-    },
-    "SIGNAL ASPECT": {
-        "section": "SIGNAL ASPECT",
-        "subhead": "300mm LED Traffic Signal Aspect",
-        "unit": "Nos",
-        "rate": 1450.00,
-        "desc": (
-            "Supply, deliver and install 300mm vertical traffic signal heads of Hi-Flux LED type c/w minimum "
-            "IP65 protection, UV-resistant lenses, glare and sun phantom reduction, integral fuse and transient "
-            "surge protection, sun visors, mounting brackets and warranty in accordance with drawings and specifications."
-        ),
-    },
-    "VERTICAL POLE": {
-        "section": "SIGNAL POST",
-        "subhead": "Vertical Straight Signal Pole",
-        "unit": "Nos",
-        "rate": 950.00,
-        "desc": (
-            "Supply, deliver and install hot-dip galvanised steel vertical straight traffic signal pole of "
-            "flange-mounted type c/w gusset plates, hinged service door with locking facilities, cable "
-            "termination facilities, weatherproof top cap, anchor bolts, reinforced concrete footing, excavation, "
-            "backfilling, bolting and earthing connections in accordance with drawings and specifications."
-        ),
-    },
-    "OVERHEAD POLE": {
-        "section": "SIGNAL POST",
-        "subhead": "Overhead Cantilever Signal Pole",
-        "unit": "Nos",
-        "rate": 4800.00,
-        "desc": (
-            "Supply, deliver and install hot-dip galvanised steel traffic signal overhead pole of flange-mounted "
-            "type c/w gusset plates, outreach arm, hinged service doors with locking facilities, cable termination "
-            "facilities, anchor bolts, reinforced concrete footing, excavation, backfilling and earthing in "
-            "accordance with drawings and specifications."
-        ),
-    },
-    "EXTENDED POLE": {
-        "section": "SIGNAL POST",
-        "subhead": "Extended Signal Pole",
-        "unit": "Nos",
-        "rate": 2800.00,
-        "desc": (
-            "Supply, deliver and install hot-dip galvanised steel extended traffic signal pole c/w mounting "
-            "accessories, service door, anchor bolts, reinforced concrete footing, excavation, backfilling and "
-            "earthing in accordance with drawings and specifications."
-        ),
-    },
-    "CABLE PIT": {
-        "section": "DUCTING AND UNDERGROUND CABLING",
-        "subhead": "Cable Entry Precast Manhole / Pit",
-        "unit": "Nos",
-        "rate": 450.00,
-        "desc": (
-            "Supply, deliver and install cable entry precast manhole / pit complete with sand filling, heavy-duty "
-            "cover, pipe end seals, excavation, bedding, backfilling and surface reinstatement in accordance "
-            "with drawings and specifications."
-        ),
-    },
-    "PIPE": {
-        "section": "DUCTING AND UNDERGROUND CABLING",
-        "subhead": "Underground Ducting Pipe",
-        "unit": "Mtr",
-        "rate": 65.00,
-        "desc": (
-            "Supply, deliver and install underground ducting pipe complete with draw wires at road crossings, "
-            "verges, traffic islands and medians including trench excavation, sand bedding, backfilling, "
-            "compaction and surface reinstatement in accordance with drawings and specifications."
-        ),
-    },
-    "RADAR FUSION": {
-        "section": "WIRELESS VEHICLE DETECTOR",
-        "subhead": "Above-Ground Radar Vehicle Detector",
-        "unit": "Nos",
-        "rate": 2800.00,
-        "desc": (
-            "Supply, deliver, install, calibrate and commission above-ground radar vehicle detector c/w mounting "
-            "bracket, power/data cabling, configuration and system integration in accordance with drawings and "
-            "specifications."
-        ),
-    },
-    "COUNTDOWN": {
-        "section": "DIGITAL VEHICLE COUNTDOWN",
-        "subhead": "Wireless Digital Vehicle Countdown",
-        "unit": "Nos",
-        "rate": 5500.00,
-        "desc": (
-            "Supply, deliver and install digital vehicle countdown display unit c/w weatherproof enclosure, "
-            "controller data interface, power/communication cabling and testing & commissioning in accordance "
-            "with drawings and specifications."
-        ),
-    },
-    "PTZ CAMERA": {
-        "section": "WIRELESS VEHICLE DETECTOR",
-        "subhead": "PTZ Traffic Surveillance Camera",
-        "unit": "Nos",
-        "rate": 3800.00,
-        "desc": (
-            "Supply, deliver, install, configure and commission PTZ camera c/w mounting bracket, power/network "
-            "interface and testing & commissioning in accordance with drawings and specifications."
-        ),
-    },
-    "SABER LIGHTS": {
-        "section": "SIGNAL ASPECT",
-        "subhead": "Saber / Safety Signal Light",
-        "unit": "Nos",
-        "rate": 650.00,
-        "desc": (
-            "Supply, deliver and install traffic safety / saber light c/w mounting bracket, cable termination "
-            "and testing & commissioning in accordance with drawings and specifications."
-        ),
-    },
-    "LOOP DETECTOR": {
-        "section": "WIRELESS VEHICLE DETECTOR",
-        "subhead": "Inductive Loop Vehicle Detector",
-        "unit": "Nos",
-        "rate": 1200.00,
-        "desc": (
-            "Supply, deliver and install inductive loop detector c/w road slot cutting, loop wire, sealant, "
-            "feeder cable and controller interface in accordance with drawings and specifications."
-        ),
-    },
+THEMES = {
+    "gelap": {"bg": "#0f172a", "card": "#1e293b", "field": "#0b1220", "fg": "#f8fafc", "muted": "#94a3b8",
+              "line": "#334155", "head": "#334155", "alt": "#223049", "accent": "#38bdf8", "on": "#0f172a",
+              "good": "#34d399", "sel": "#0369a1"},
+    "cerah": {"bg": "#f1f5f9", "card": "#ffffff", "field": "#f8fafc", "fg": "#0f172a", "muted": "#475569",
+              "line": "#cbd5e1", "head": "#e2e8f0", "alt": "#eef2f7", "accent": "#0369a1", "on": "#ffffff",
+              "good": "#047857", "sel": "#0284c7"},
 }
-
-
-def load_rates():
-    base_rates = {k: v["rate"] for k, v in DEFAULT_SPECS.items()}
-    if not os.path.exists(RATES_FILE):
-        save_rates(base_rates)
-        return base_rates
-    try:
-        with open(RATES_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            merged = dict(base_rates)
-            for k, v in data.items():
-                merged[k.upper()] = v
-            return merged
-    except Exception:
-        return base_rates
-
-
-def save_rates(rates_dict):
-    try:
-        with open(RATES_FILE, "w", encoding="utf-8") as f:
-            json.dump(rates_dict, f, indent=2, ensure_ascii=False)
-    except Exception:
-        pass
-
-
-def eval_rate_number(rate_val):
-    if isinstance(rate_val, (int, float)):
-        return float(rate_val)
-    s = str(rate_val).strip()
-    if s.startswith("="):
-        expr = s[1:]
-        if re.fullmatch(r"[0-9+\-*/().\s]+", expr):
-            try:
-                return float(eval(expr, {"__builtins__": None}, {}))
-            except Exception:
-                return 0.0
-    try:
-        return float(s)
-    except Exception:
-        return 0.0
-
-
-def format_rate_display(rate_val):
-    if isinstance(rate_val, str) and rate_val.strip().startswith("="):
-        num = eval_rate_number(rate_val)
-        return f"{rate_val} ({num:,.2f})"
-    return f"{eval_rate_number(rate_val):,.2f}"
-
-
-def match_spec_and_rate(raw_desc, rates_dict, auto_price=True):
-    up = raw_desc.upper().strip()
-    matched_key = None
-    for k in DEFAULT_SPECS:
-        if k in up:
-            matched_key = k
-            break
-
-    if matched_key:
-        spec = dict(DEFAULT_SPECS[matched_key])
-        rate_val = rates_dict.get(up, rates_dict.get(matched_key, spec["rate"])) if auto_price else 0.0
-        spec["rate"] = rate_val
-        spec["subhead"] = f"{spec['subhead']} — {up}"
-        return spec
-
-    rate_val = rates_dict.get(up, 0.0) if auto_price else 0.0
-    return {
-        "section": "OTHER ITEM",
-        "subhead": up,
-        "unit": "Nos",
-        "rate": rate_val,
-        "desc": f"Supply, deliver, install, testing and commissioning of {up} in accordance with drawings and specifications.",
-    }
-
-
-def clean_cad_text(text):
-    text = text.replace("%%U", "").replace("%%u", "")
-    text = text.replace("%%C", "Ø").replace("%%c", "Ø")
-    text = text.replace("%%D", "°").replace("%%d", "°")
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def extract_from_cad_pdf(pdf_path, rates_dict, auto_price=True):
-    reader = PdfReader(pdf_path)
-    page = reader.pages[0]
-    annots = page.get("/Annots") or []
-
-    nodes = []
-    for a in annots:
-        obj = a.get_object()
-        rect = obj.get("/Rect")
-        contents = obj.get("/Contents")
-        if rect and contents:
-            x0, y0, x1, y1 = [float(v) for v in rect]
-            xmin, xmax = min(x0, x1), max(x0, x1)
-            ymin, ymax = min(y0, y1), max(y0, y1)
-            txt = clean_cad_text(str(contents))
-            if txt:
-                nodes.append({
-                    "x0": xmin, "x1": xmax, "xc": (xmin + xmax) / 2.0,
-                    "y0": ymin, "y1": ymax, "yc": (ymin + ymax) / 2.0,
-                    "text": txt
-                })
-
-    aspect_items = []
-    type_nodes = [n for n in nodes if re.match(r"^TYPE\s+\w+$", n["text"], re.IGNORECASE)]
-    type_nodes.sort(key=lambda n: n["xc"])
-    for t in type_nodes:
-        best_spec = None
-        best_dist = 999
-        for n in nodes:
-            if n["yc"] < t["yc"] and (t["yc"] - n["yc"]) < 35 and abs(n["xc"] - t["xc"]) < 25:
-                m = re.search(r"(\d+x\d+mm)?\s*\((\d+)\s*Nos\)", n["text"], re.IGNORECASE)
-                if m:
-                    dist = t["yc"] - n["yc"]
-                    if dist < best_dist:
-                        best_dist = dist
-                        best_spec = (m.group(1) or "", int(m.group(2)))
-        if best_spec:
-            size_str, qty_val = best_spec
-            label = f"SIGNAL ASPECT {size_str.upper()} ({t['text'].upper()})".replace("  ", " ")
-            sp = match_spec_and_rate(label, rates_dict, auto_price)
-            aspect_items.append({
-                "section": sp["section"],
-                "subhead": sp["subhead"],
-                "description": sp["desc"],
-                "unit": sp["unit"],
-                "qty": qty_val,
-                "rate": sp["rate"],
-            })
-
-    details_hdr = None
-    qty_hdr = None
-    for n in nodes:
-        if n["text"].upper() == "DETAILS":
-            for m in nodes:
-                if m["text"].upper() == "QTY" and abs(n["yc"] - m["yc"]) < 15 and m["xc"] > n["xc"]:
-                    details_hdr = n
-                    qty_hdr = m
-                    break
-        if details_hdr:
-            break
-
-    final_items = []
-    if details_hdr and qty_hdr:
-        header_y = details_hdr["yc"]
-        qty_x_center = qty_hdr["xc"]
-        details_x_min = details_hdr["x0"] - 100
-        details_x_max = qty_hdr["x0"] - 5
-
-        detail_candidates = [
-            n for n in nodes
-            if n["yc"] < header_y - 5
-            and details_x_min <= n["x0"] <= details_x_max
-            and n["x1"] < qty_hdr["x0"]
-        ]
-        qty_candidates = [
-            n for n in nodes
-            if n["yc"] < header_y - 5
-            and abs(n["xc"] - qty_x_center) < 35
-        ]
-        detail_candidates.sort(key=lambda n: -n["yc"])
-
-        for d in detail_candidates:
-            matched_q = None
-            best_dy = 999
-            for q in qty_candidates:
-                dy = abs(q["yc"] - d["yc"])
-                if dy < 8 and dy < best_dy:
-                    best_dy = dy
-                    matched_q = q
-            if matched_q:
-                desc_up = d["text"].upper()
-                if "SIGNAL LIGHT" in desc_up and aspect_items:
-                    final_items.extend(aspect_items)
-                    continue
-
-                q_str = matched_q["text"].upper()
-                if q_str in ("N/A", "NA", "-"):
-                    qty_val = 0
-                else:
-                    num_match = re.search(r"\d+(?:\.\d+)?", q_str)
-                    qty_val = int(float(num_match.group(0))) if num_match else 0
-
-                sp = match_spec_and_rate(desc_up, rates_dict, auto_price)
-                final_items.append({
-                    "section": sp["section"],
-                    "subhead": sp["subhead"],
-                    "description": sp["desc"],
-                    "unit": sp["unit"],
-                    "qty": qty_val,
-                    "rate": sp["rate"],
-                })
-
-    return final_items
-
-
-def build_bq_excel(project_name, items, output_filename):
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "B-TRAFFIC LIGHT"
-
-    font_project = Font(name="Calibri", size=12, bold=True)
-    font_bill = Font(name="Calibri", size=11, bold=True)
-    font_header = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
-    font_section = Font(name="Calibri", size=10, bold=True)
-    font_subhead = Font(name="Calibri", size=10, bold=True, italic=True)
-    font_regular = Font(name="Calibri", size=10)
-    font_note = Font(name="Calibri", size=9)
-
-    fill_header = PatternFill(start_color="1F4E78", end_color="1F4E78", fill_type="solid")
-    fill_section = PatternFill(start_color="D9E1F2", end_color="D9E1F2", fill_type="solid")
-    fill_collection = PatternFill(start_color="E9EDF4", end_color="E9EDF4", fill_type="solid")
-    fill_total = PatternFill(start_color="D9E1F2", end_color="D9E1F2", fill_type="solid")
-
-    thin_side = Side(style="thin", color="808080")
-    border_all = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
-
-    ws.merge_cells("A1:F1")
-    ws["A1"] = f"PROPOSED TRAFFIC LIGHT SYSTEM WORKS - {project_name.upper()}"
-    ws["A1"].font = font_project
-    ws["A1"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-    ws.row_dimensions[1].height = 28
-
-    ws["B3"] = "BILL B - TRAFFIC LIGHT SYSTEM"
-    ws["B3"].font = font_bill
-
-    headers = ["ITEM", "DESCRIPTION", "UNIT", "QTY", "RATE\n(RM)", "AMOUNT\n(RM)"]
-    ws.row_dimensions[5].height = 26
-    for col_idx, text in enumerate(headers, start=1):
-        cell = ws.cell(row=5, column=col_idx, value=text)
-        cell.font = font_header
-        cell.fill = fill_header
-        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        cell.border = border_all
-
-    note_lines = [
-        ("NOTE", True, 18),
-        ("The price of each item in this bill shall include testing and commissioning in accordance with details in Specification, Drawings and to comply with latest local authority requirements.", False, 28),
-        ("1) To supply, deliver and complete installation in accordance with details in specification, drawing and latest authority requirements.", False, 24),
-        ("2) To carry out testing and commissioning of the entire Traffic Light System by competent personnel from the system manufacturer in the presence of the Superintending Officer's (S.O.) representatives, inclusive of warranty certificate issuance.", False, 32),
-        ("3) To prepare, compile, and submit all necessary documentation—including technical catalogues, Shop Drawings, As-Built Drawings, Operation & Maintenance (O&M) Manuals, testing & commissioning reports, and warranty certificates upon handing over.", False, 34),
-    ]
-
-    r = 7
-    for txt, is_bold, rh in note_lines:
-        c = ws.cell(row=r, column=2, value=txt)
-        c.font = font_section if is_bold else font_note
-        c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-        ws.row_dimensions[r].height = rh
-        r += 1
-
-    grouped = {}
-    for it in items:
-        sec = it.get("section") or "OTHER ITEM"
-        grouped.setdefault(sec, []).append(it)
-
-    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    item_counter = 0
-    collection_entries = []
-
-    for sec_name, sec_items in grouped.items():
-        r += 1
-        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
-        c_sec = ws.cell(row=r, column=2, value=sec_name)
-        c_sec.font = font_section
-        c_sec.alignment = Alignment(horizontal="left", vertical="center")
-        for c in range(1, 7):
-            ws.cell(row=r, column=c).fill = fill_section
-            ws.cell(row=r, column=c).border = border_all
-        ws.row_dimensions[r].height = 22
-        r += 1
-
-        sec_amount_refs = []
-        for it in sec_items:
-            sub_lbl = it.get("subhead") or it["description"]
-            c_sub = ws.cell(row=r, column=2, value=sub_lbl)
-            c_sub.font = font_subhead
-            c_sub.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-            ws.row_dimensions[r].height = 20
-            r += 1
-
-            code = alphabet[item_counter % 26] if item_counter < 26 else f"A{item_counter - 25}"
-            item_counter += 1
-
-            c1 = ws.cell(row=r, column=1, value=code)
-            c2 = ws.cell(row=r, column=2, value=it["description"])
-            c3 = ws.cell(row=r, column=3, value=it["unit"])
-            c4 = ws.cell(row=r, column=4, value=it["qty"])
-            c5 = ws.cell(row=r, column=5, value=it["rate"])
-            c6 = ws.cell(row=r, column=6, value=f"=E{r}*$D{r}")
-
-            c1.alignment = Alignment(horizontal="center", vertical="top")
-            c2.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
-            c3.alignment = Alignment(horizontal="center", vertical="top")
-            c4.alignment = Alignment(horizontal="center", vertical="top")
-            c5.alignment = Alignment(horizontal="right", vertical="top")
-            c6.alignment = Alignment(horizontal="right", vertical="top")
-
-            c5.number_format = "#,##0.00"
-            c6.number_format = "#,##0.00"
-
-            for c in (c1, c2, c3, c4, c5, c6):
-                c.font = font_regular
-                c.border = border_all
-
-            est_lines = max(3, len(it["description"]) // 56 + 2)
-            ws.row_dimensions[r].height = est_lines * 14.5
-            sec_amount_refs.append(f"F{r}")
-            r += 1
-
-        r += 1
-        col_label = f"TO COLLECTION - {sec_name}"
-        c_col_lbl = ws.cell(row=r, column=2, value=col_label)
-        c_col_lbl.font = font_section
-        c_col_lbl.alignment = Alignment(horizontal="right", vertical="center")
-        c_col_amt = ws.cell(row=r, column=6, value=f"=SUM({sec_amount_refs[0]}:{sec_amount_refs[-1]})")
-        c_col_amt.font = font_section
-        c_col_amt.number_format = "#,##0.00"
-        c_col_amt.alignment = Alignment(horizontal="right", vertical="center")
-        for c in range(1, 7):
-            ws.cell(row=r, column=c).fill = fill_collection
-            ws.cell(row=r, column=c).border = border_all
-        ws.row_dimensions[r].height = 22
-        collection_entries.append((col_label, f"F{r}"))
-        r += 1
-
-    r += 1
-    ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
-    c_coll_hdr = ws.cell(row=r, column=2, value="COLLECTION")
-    c_coll_hdr.font = font_bill
-    c_coll_hdr.alignment = Alignment(horizontal="left", vertical="center")
-    for c in range(1, 7):
-        ws.cell(row=r, column=c).fill = fill_section
-        ws.cell(row=r, column=c).border = border_all
-    ws.row_dimensions[r].height = 24
-    r += 1
-
-    coll_sum_refs = []
-    for idx, (col_lbl, ref_cell) in enumerate(collection_entries, start=1):
-        c_no = ws.cell(row=r, column=1, value=idx)
-        c_lbl = ws.cell(row=r, column=2, value=col_lbl)
-        c_val = ws.cell(row=r, column=6, value=f"={ref_cell}")
-
-        c_no.alignment = Alignment(horizontal="center", vertical="center")
-        c_lbl.alignment = Alignment(horizontal="left", vertical="center")
-        c_val.alignment = Alignment(horizontal="right", vertical="center")
-        c_val.number_format = "#,##0.00"
-
-        for c in (c_no, c_lbl, c_val):
-            c.font = font_regular
-        for c in range(1, 7):
-            ws.cell(row=r, column=c).border = border_all
-        ws.row_dimensions[r].height = 20
-        coll_sum_refs.append(f"F{r}")
-        r += 1
-
-    r += 1
-    c_tot_lbl = ws.cell(row=r, column=2, value="TOTAL BILL B CARRIED FORWARD TO SUMMARY OF PRICE (RM)")
-    c_tot_lbl.font = font_bill
-    c_tot_lbl.alignment = Alignment(horizontal="left", vertical="center")
-
-    c_tot_val = ws.cell(row=r, column=6, value=f"=SUM({coll_sum_refs[0]}:{coll_sum_refs[-1]})" if coll_sum_refs else 0)
-    c_tot_val.font = font_bill
-    c_tot_val.number_format = "#,##0.00"
-    c_tot_val.alignment = Alignment(horizontal="right", vertical="center")
-
-    for c in range(1, 7):
-        ws.cell(row=r, column=c).fill = fill_total
-        ws.cell(row=r, column=c).border = border_all
-    ws.row_dimensions[r].height = 26
-
-    col_widths = {"A": 10, "B": 68, "C": 10, "D": 10, "E": 18, "F": 18}
-    for col_letter, width in col_widths.items():
-        ws.column_dimensions[col_letter].width = width
-
-    wb.save(output_filename)
 
 
 class AutoBQApp:
     def __init__(self, root):
         self.root = root
-        self.root.title(f"Auto BQ Generator v{APP_VERSION} - Drawing (PDF) ke BQ Excel")
-        self.root.geometry("1120x700")
-        self.root.minsize(960, 600)
+        self.rates_file = core.get_data_file()
+        self.settings_file = os.path.join(os.path.dirname(self.rates_file), "settings.json")
+        settings = core.read_json(self.settings_file, {})
+        self.theme = settings.get("theme") if settings.get("theme") in THEMES else "gelap"
+        self.rates = core.load_rates(self.rates_file)
+        self.project = core.new_project()
+        self.project_path = None
+        self.undo_stack, self.redo_stack = [], []
+        self.saved_state = copy.deepcopy(self.project)
+        self.syncing = False
+        self.body = None
 
-        self.bg_main = "#111827"
-        self.bg_card = "#1f2937"
-        self.bg_table = "#182232"
-        self.fg_text = "#f9fafb"
-        self.fg_muted = "#9ca3af"
-        self.accent_blue = "#38bdf8"
-        self.accent_green = "#34d399"
-        self.accent_amber = "#fbbf24"
-        self.accent_purple = "#c084fc"
-        self.accent_red = "#fb7185"
-        self.accent_slate = "#64748b"
-
-        self.root.configure(bg=self.bg_main)
-
-        self.pdf_path = tk.StringVar()
-        self.project_name = tk.StringVar()
-        self.status_var = tk.StringVar(value="Sedia — Pilih fail pelan AutoCAD (.pdf) untuk bermula.")
+        self.name_var = tk.StringVar()
+        self.title_var = tk.StringVar()
+        self.cont_var = tk.StringVar()
+        self.sst_var = tk.StringVar()
+        self.bill_var = tk.StringVar()
+        self.search_var = tk.StringVar()
         self.auto_price_var = tk.BooleanVar(value=True)
-        self.total_var = tk.StringVar(value="Jumlah Keseluruhan: RM 0.00")
-        self.rates_db = load_rates()
-        self.items = []
+        self.status_var = tk.StringVar(value="Sedia. Pilih atau seret fail pelan (.pdf) ke dalam tetingkap.")
+        self.total_var = tk.StringVar()
 
-        self.setup_ui()
+        scale = root.winfo_fpixels("1i") / 96
+        width = min(int(1200 * scale), int(root.winfo_screenwidth() * 0.94))
+        height = min(int(760 * scale), int(root.winfo_screenheight() * 0.88))
+        root.geometry(f"{width}x{height}")
+        root.minsize(min(int(900 * scale), width), min(int(560 * scale), height))
+        self.scale = scale
 
-    def setup_ui(self):
+        self.build_ui()
+        self.bind_shortcuts()
+        self.search_var.trace_add("write", lambda *_: self.refresh_table())
+        root.protocol("WM_DELETE_WINDOW", self.quit_app)
+        self.load_vars()
+
+    # ------------------------------------------------------------ UI
+    def px(self, n):
+        return int(n * self.scale)
+
+    def button(self, parent, text, command, primary=False):
+        c = self.colors
+        return tk.Button(parent, text=text, command=command, relief="flat", cursor="hand2", bd=0,
+                         bg=c["accent"] if primary else c["head"], fg=c["on"] if primary else c["fg"],
+                         activebackground=c["sel"], activeforeground="#ffffff",
+                         font=(FONT, 9, "bold"), padx=self.px(12), pady=self.px(5))
+
+    def label(self, parent, text="", **kw):
+        kw.setdefault("fg", self.colors["fg"])
+        kw.setdefault("font", (FONT, 9))
+        return tk.Label(parent, text=text, bg=parent["bg"], **kw)
+
+    def entry(self, parent, var, width=20):
+        c = self.colors
+        return tk.Entry(parent, textvariable=var, width=width, bg=c["field"], fg=c["fg"], relief="flat",
+                        insertbackground=c["fg"], font=(FONT, 10), highlightthickness=1,
+                        highlightbackground=c["line"], highlightcolor=c["accent"])
+
+    def card(self, parent, **pack):
+        c = self.colors
+        f = tk.Frame(parent, bg=c["card"], padx=self.px(12), pady=self.px(10),
+                     highlightbackground=c["line"], highlightthickness=1)
+        f.pack(**pack)
+        return f
+
+    def build_ui(self):
+        c = self.colors = THEMES[self.theme]
+        if self.body:
+            self.body.destroy()
+        self.root.configure(bg=c["bg"])
+        self.build_menu()
         style = ttk.Style()
         style.theme_use("clam")
+        style.configure("BQ.Treeview", background=c["card"], fieldbackground=c["card"], foreground=c["fg"],
+                        borderwidth=0, rowheight=self.px(28), font=(FONT, 9))
+        style.configure("BQ.Treeview.Heading", background=c["head"], foreground=c["fg"], relief="flat",
+                        font=(FONT, 9, "bold"), padding=(6, 6))
+        style.map("BQ.Treeview", background=[("selected", c["sel"])], foreground=[("selected", "#ffffff")])
+        for name in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+            style.configure(name, background=c["head"], troughcolor=c["card"], bordercolor=c["card"],
+                            arrowcolor=c["fg"])
 
-        style.configure(
-            "Modern.Treeview",
-            background=self.bg_table,
-            foreground=self.fg_text,
-            fieldbackground=self.bg_table,
-            borderwidth=0,
-            rowheight=28,
-            font=("Segoe UI", 9)
-        )
-        style.configure(
-            "Modern.Treeview.Heading",
-            background="#273549",
-            foreground="#e5e7eb",
-            relief="flat",
-            font=("Segoe UI", 9, "bold"),
-            padding=(6, 6)
-        )
-        style.map(
-            "Modern.Treeview",
-            background=[("selected", "#0284c7")],
-            foreground=[("selected", "#ffffff")]
-        )
-        style.configure("Vertical.TScrollbar", background="#273549", troughcolor=self.bg_table, bordercolor=self.bg_main)
-        style.configure("Horizontal.TScrollbar", background="#273549", troughcolor=self.bg_table, bordercolor=self.bg_main)
+        self.body = tk.Frame(self.root, bg=c["bg"], padx=self.px(12), pady=self.px(10))
+        self.body.pack(fill="both", expand=True)
 
-        # Kad Atas: Tajuk & Butang Utiliti
-        top_card = tk.Frame(self.root, bg=self.bg_card, padx=16, pady=12, highlightbackground="#374151", highlightthickness=1)
-        top_card.pack(fill="x", padx=16, pady=(14, 8))
+        top = self.card(self.body, side="top", fill="x")
+        row = tk.Frame(top, bg=c["card"])
+        row.pack(fill="x")
+        self.label(row, "AUTO BQ GENERATOR", font=(FONT, 14, "bold"), fg=c["accent"]).pack(side="left")
+        self.label(row, f"  v{APP_VERSION}", fg=c["muted"]).pack(side="left")
+        self.button(row, "Pilih PDF  (Ctrl+O)", self.import_pdfs, True).pack(side="right")
+        for text, cmd in (("Simpan", self.save), ("Buka", self.open_project), ("Baharu", self.new)):
+            self.button(row, text, cmd).pack(side="right", padx=(0, self.px(6)))
 
-        title_row = tk.Frame(top_card, bg=self.bg_card)
-        title_row.pack(fill="x", pady=(0, 10))
+        grid = tk.Frame(top, bg=c["card"])
+        grid.pack(fill="x", pady=(self.px(8), 0))
+        grid.columnconfigure(1, weight=1)
+        grid.columnconfigure(3, weight=1)
+        for col, (text, var) in enumerate((("Tajuk Kerja:", self.title_var), ("Nama Projek:", self.name_var))):
+            self.label(grid, text).grid(row=0, column=col * 2, sticky="w", padx=(0, 6))
+            e = self.entry(grid, var)
+            e.grid(row=0, column=col * 2 + 1, sticky="ew", padx=(0, self.px(12)), ipady=3)
+            e.bind("<FocusOut>", lambda _e: self.apply_vars())
+            e.bind("<Return>", lambda _e: self.apply_vars())
 
-        tk.Label(
-            title_row,
-            text=f"AUTO BQ GENERATOR  ·  v{APP_VERSION}",
-            font=("Segoe UI", 14, "bold"),
-            bg=self.bg_card,
-            fg=self.accent_blue
-        ).pack(side="left")
+        bar = tk.Frame(top, bg=c["card"])
+        bar.pack(fill="x", pady=(self.px(8), 0))
+        self.label(bar, "Bill aktif:").pack(side="left")
+        self.bill_box = ttk.Combobox(bar, textvariable=self.bill_var, state="readonly", width=34)
+        self.bill_box.pack(side="left", padx=6)
+        self.bill_box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_table())
+        self.button(bar, "+ Bill", self.add_bill).pack(side="left")
+        self.button(bar, "Namakan Semula", self.rename_bill).pack(side="left", padx=6)
+        self.button(bar, "Padam Bill", self.delete_bill).pack(side="left")
+        tk.Checkbutton(bar, text="Isi harga automatik", variable=self.auto_price_var, command=self.toggle_pricing,
+                       bg=c["card"], fg=c["good"], selectcolor=c["field"], activebackground=c["card"],
+                       activeforeground=c["good"], font=(FONT, 9, "bold")).pack(side="right")
 
-        tk.Label(
-            title_row,
-            text="  Format BQ Lengkap (BILL B)",
-            font=("Segoe UI", 10),
-            bg=self.bg_card,
-            fg=self.fg_muted
-        ).pack(side="left", pady=(3, 0))
+        # Kad bawah dipasang dahulu supaya sentiasa kelihatan pada skrin kecil.
+        bottom = self.card(self.body, side="bottom", fill="x")
+        sums = tk.Frame(bottom, bg=c["card"])
+        sums.pack(fill="x", pady=(0, self.px(6)))
+        for text, var in (("Contingency %:", self.cont_var), ("SST %:", self.sst_var)):
+            self.label(sums, text).pack(side="left")
+            e = self.entry(sums, var, 6)
+            e.pack(side="left", padx=(4, self.px(12)))
+            e.bind("<FocusOut>", lambda _e: self.apply_vars())
+            e.bind("<Return>", lambda _e: self.apply_vars())
+        self.label(sums, textvariable=self.total_var, fg=c["good"], font=(FONT, 11, "bold")).pack(side="right")
+        actions = tk.Frame(bottom, bg=c["card"])
+        actions.pack(fill="x")
+        self.button(actions, "+ Tambah Item", self.add_item).pack(side="left")
+        self.button(actions, "Sunting", self.edit_selected).pack(side="left", padx=6)
+        self.button(actions, "Padam", self.delete_selected).pack(side="left")
+        self.button(actions, "Harga (Rate DB)", self.manage_rates).pack(side="left", padx=6)
+        self.button(actions, "Eksport Excel  (Ctrl+E)", self.export_excel, True).pack(side="right")
+        self.button(actions, "Eksport PDF", self.export_pdf).pack(side="right", padx=6)
+        self.label(bottom, textvariable=self.status_var, fg=c["muted"], anchor="w").pack(fill="x", pady=(self.px(6), 0))
 
-        tk.Button(
-            title_row,
-            text="Kemaskini App",
-            command=self.check_for_updates,
-            bg=self.accent_purple,
-            fg="#111827",
-            font=("Segoe UI", 9, "bold"),
-            relief="flat",
-            padx=12,
-            pady=5,
-            cursor="hand2"
-        ).pack(side="right", padx=(6, 0))
-
-        tk.Button(
-            title_row,
-            text="Urus Harga (Rate DB)",
-            command=self.manage_rates_popup,
-            bg=self.accent_amber,
-            fg="#111827",
-            font=("Segoe UI", 9, "bold"),
-            relief="flat",
-            padx=12,
-            pady=5,
-            cursor="hand2"
-        ).pack(side="right", padx=(6, 0))
-
-        tk.Button(
-            title_row,
-            text="Clear Dokumen",
-            command=self.clear_document,
-            bg=self.accent_slate,
-            fg="#ffffff",
-            font=("Segoe UI", 9, "bold"),
-            relief="flat",
-            padx=12,
-            pady=5,
-            cursor="hand2"
-        ).pack(side="right")
-
-        # Bar Input Fail PDF & Nama Projek
-        input_grid = tk.Frame(top_card, bg=self.bg_card)
-        input_grid.pack(fill="x")
-        input_grid.columnconfigure(1, weight=1)
-
-        tk.Label(input_grid, text="Fail Drawing (PDF):", bg=self.bg_card, fg="#e5e7eb", font=("Segoe UI", 9, "bold"), width=18, anchor="w").grid(row=0, column=0, pady=4)
-        tk.Entry(input_grid, textvariable=self.pdf_path, bg="#111827", fg="#f9fafb", insertbackground="#ffffff", relief="flat", font=("Segoe UI", 9)).grid(row=0, column=1, sticky="ew", padx=(0, 8), ipady=4)
-        tk.Button(input_grid, text="Pilih PDF", command=self.load_pdf, bg=self.accent_blue, fg="#111827", font=("Segoe UI", 9, "bold"), relief="flat", padx=14, pady=4, cursor="hand2").grid(row=0, column=2)
-
-        tk.Label(input_grid, text="Nama Projek (BQ):", bg=self.bg_card, fg="#e5e7eb", font=("Segoe UI", 9, "bold"), width=18, anchor="w").grid(row=1, column=0, pady=4)
-        tk.Entry(input_grid, textvariable=self.project_name, bg="#111827", fg="#f9fafb", insertbackground="#ffffff", relief="flat", font=("Segoe UI", 9)).grid(row=1, column=1, columnspan=2, sticky="ew", ipady=4)
-
-        tk.Checkbutton(
-            top_card,
-            text="Isi Rate (RM) automatik daripada Pangkalan Harga (nyah-tanda untuk kosongkan harga / isi manual)",
-            variable=self.auto_price_var,
-            command=self.toggle_pricing_mode,
-            bg=self.bg_card,
-            fg=self.accent_green,
-            selectcolor="#111827",
-            activebackground=self.bg_card,
-            activeforeground=self.accent_green,
-            font=("Segoe UI", 9, "bold")
-        ).pack(anchor="w", pady=(8, 0))
-
-        # Kad Tengah: Jadual Item dengan Scrollbar
-        table_card = tk.Frame(self.root, bg=self.bg_card, padx=12, pady=10, highlightbackground="#374151", highlightthickness=1)
-        table_card.pack(fill="both", expand=True, padx=16, pady=4)
-
-        cols = ("no", "section", "subhead", "unit", "qty", "rate", "amount")
-        self.tree = ttk.Treeview(table_card, columns=cols, show="headings", style="Modern.Treeview")
-
-        self.tree.heading("no", text="No")
-        self.tree.heading("section", text="Kategori BQ")
-        self.tree.heading("subhead", text="Item / Sub-Tajuk")
-        self.tree.heading("unit", text="Unit")
-        self.tree.heading("qty", text="QTY")
-        self.tree.heading("rate", text="Rate (RM)")
-        self.tree.heading("amount", text="Amount (RM)")
-
-        self.tree.column("no", width=48, minwidth=42, anchor="center", stretch=False)
-        self.tree.column("section", width=265, minwidth=180, anchor="w", stretch=True)
-        self.tree.column("subhead", width=410, minwidth=240, anchor="w", stretch=True)
-        self.tree.column("unit", width=65, minwidth=55, anchor="center", stretch=False)
-        self.tree.column("qty", width=70, minwidth=60, anchor="center", stretch=False)
-        self.tree.column("rate", width=135, minwidth=110, anchor="e", stretch=False)
-        self.tree.column("amount", width=135, minwidth=110, anchor="e", stretch=False)
-
-        self.tree.tag_configure("oddrow", background="#182232")
-        self.tree.tag_configure("evenrow", background="#1e293b")
-
-        vsb = ttk.Scrollbar(table_card, orient="vertical", command=self.tree.yview, style="Vertical.TScrollbar")
-        hsb = ttk.Scrollbar(table_card, orient="horizontal", command=self.tree.xview, style="Horizontal.TScrollbar")
+        mid = self.card(self.body, side="top", fill="both", expand=True, pady=self.px(8))
+        search = tk.Frame(mid, bg=c["card"])
+        search.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+        self.label(search, "Cari (Ctrl+F):").pack(side="left")
+        self.search_entry = self.entry(search, self.search_var, 40)
+        self.search_entry.pack(side="left", padx=6)
+        cols = (("no", "No", 48, False), ("bill", "Bill", 50, False), ("section", "Kategori BQ", 230, True),
+                ("subhead", "Item / Sub-Tajuk", 340, True), ("unit", "Unit", 60, False),
+                ("qty", "QTY", 65, False), ("rate", "Rate (RM)", 130, False), ("amount", "Amaun (RM)", 130, False))
+        self.tree = ttk.Treeview(mid, columns=[x[0] for x in cols], show="headings", style="BQ.Treeview",
+                                 selectmode="extended")
+        for key, text, width, stretch in cols:
+            self.tree.heading(key, text=text)
+            self.tree.column(key, width=self.px(width), minwidth=self.px(40), stretch=stretch,
+                             anchor="e" if key in ("rate", "amount") else "w" if stretch else "center")
+        self.tree.tag_configure("alt", background=c["alt"])
+        vsb = ttk.Scrollbar(mid, orient="vertical", command=self.tree.yview)
+        hsb = ttk.Scrollbar(mid, orient="horizontal", command=self.tree.xview)
         self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+        self.tree.grid(row=1, column=0, sticky="nsew")
+        vsb.grid(row=1, column=1, sticky="ns")
+        hsb.grid(row=2, column=0, sticky="ew")
+        mid.rowconfigure(1, weight=1)
+        mid.columnconfigure(0, weight=1)
+        self.tree.bind("<Double-1>", lambda e: self.tree.identify_row(e.y) and self.edit_selected())
+        self.tree.bind("<Return>", lambda _e: self.edit_selected())
+        self.tree.bind("<Delete>", lambda _e: self.delete_selected())
 
-        self.tree.grid(row=0, column=0, sticky="nsew")
-        vsb.grid(row=0, column=1, sticky="ns")
-        hsb.grid(row=1, column=0, sticky="ew")
+    def build_menu(self):
+        bar = tk.Menu(self.root)
+        menus = (
+            ("Fail", (("Projek Baharu", self.new, "Ctrl+N"), ("Buka Projek...", self.open_project, "Ctrl+Shift+O"),
+                      ("Simpan Projek", self.save, "Ctrl+S"), ("Simpan Sebagai...", self.save_as, "Ctrl+Shift+S"),
+                      None, ("Tambah PDF...", self.import_pdfs, "Ctrl+O"), ("Eksport Excel...", self.export_excel, "Ctrl+E"),
+                      ("Eksport PDF...", self.export_pdf, "Ctrl+P"), None, ("Keluar", self.quit_app, ""))),
+            ("Sunting", (("Undo", self.undo, "Ctrl+Z"), ("Redo", self.redo, "Ctrl+Y"), None,
+                         ("Tambah Item", self.add_item, "Ctrl+I"), ("Sunting Item", self.edit_selected, "Enter"),
+                         ("Padam Item", self.delete_selected, "Delete"))),
+            ("Harga", (("Pangkalan Harga...", self.manage_rates, ""), ("Import (Excel/JSON)...", self.import_rates, ""),
+                       ("Eksport ke Excel...", self.export_rates, ""))),
+            ("Paparan", (("Tukar Tema Cerah / Gelap", self.toggle_theme, "Ctrl+T"),)),
+            ("Bantuan", (("Semak Kemaskini", self.check_for_updates, ""),
+                         ("Halaman Keluaran", lambda: webbrowser.open(f"https://github.com/{GITHUB_REPO}/releases"), ""))),
+        )
+        for title, entries in menus:
+            m = tk.Menu(bar, tearoff=0)
+            for entry in entries:
+                if entry is None:
+                    m.add_separator()
+                else:
+                    m.add_command(label=entry[0], command=entry[1], accelerator=entry[2])
+            bar.add_cascade(label=title, menu=m)
+        self.root.config(menu=bar)
 
-        table_card.rowconfigure(0, weight=1)
-        table_card.columnconfigure(0, weight=1)
-        self.tree.bind("<Double-1>", self.edit_item_popup)
+    def bind_shortcuts(self):
+        keys = {"n": self.new, "o": self.import_pdfs, "s": self.save, "e": self.export_excel,
+                "p": self.export_pdf, "z": self.undo, "y": self.redo, "i": self.add_item,
+                "t": self.toggle_theme, "f": lambda: self.search_entry.focus_set()}
 
-        # Kad Bawah: Ringkasan Jumlah & Butang Tindakan
-        bottom_card = tk.Frame(self.root, bg=self.bg_card, padx=16, pady=10, highlightbackground="#374151", highlightthickness=1)
-        bottom_card.pack(fill="x", padx=16, pady=(4, 14))
+        def run(fn):
+            def handler(event):
+                # Abaikan pintasan semasa dialog dibuka.
+                if event.widget.winfo_toplevel() is self.root:
+                    self.apply_vars()
+                    fn()
+                return "break"
+            return handler
 
-        info_row = tk.Frame(bottom_card, bg=self.bg_card)
-        info_row.pack(fill="x", pady=(0, 8))
+        for key, fn in keys.items():
+            for k in (key, key.upper()):
+                self.root.bind_all(f"<Control-{k}>", run(fn))
+        self.root.bind_all("<Control-Shift-S>", run(self.save_as))
+        self.root.bind_all("<Control-Shift-O>", run(self.open_project))
+        # Elak tindakan lalai Tk (Ctrl+O/I/T) dalam kotak teks.
+        for seq in ("<Control-o>", "<Control-i>", "<Control-t>"):
+            self.root.unbind_class("Entry", seq)
+            self.root.unbind_class("Text", seq)
+        if TkinterDnD and hasattr(self.root, "drop_target_register"):
+            self.root.drop_target_register(DND_FILES)
+            self.root.dnd_bind("<<Drop>>", self.on_drop)
 
-        tk.Label(
-            info_row,
-            textvariable=self.status_var,
-            bg=self.bg_card,
-            fg=self.fg_muted,
-            font=("Segoe UI", 9, "italic")
-        ).pack(side="left")
-
-        tk.Label(
-            info_row,
-            textvariable=self.total_var,
-            bg=self.bg_card,
-            fg=self.accent_green,
-            font=("Segoe UI", 11, "bold")
-        ).pack(side="right")
-
-        btn_row = tk.Frame(bottom_card, bg=self.bg_card)
-        btn_row.pack(fill="x")
-
-        tk.Button(
-            btn_row,
-            text="+ Tambah Item",
-            command=self.add_item_popup,
-            bg=self.accent_green,
-            fg="#111827",
-            font=("Segoe UI", 9, "bold"),
-            relief="flat",
-            padx=14,
-            pady=7,
-            cursor="hand2"
-        ).pack(side="left", padx=(0, 8))
-
-        tk.Button(
-            btn_row,
-            text="Padam Item Terpilih",
-            command=self.delete_selected_item,
-            bg=self.accent_red,
-            fg="#111827",
-            font=("Segoe UI", 9, "bold"),
-            relief="flat",
-            padx=14,
-            pady=7,
-            cursor="hand2"
-        ).pack(side="left")
-
-        tk.Button(
-            btn_row,
-            text="JANA & SIMPAN BQ EXCEL (.xlsx)",
-            command=self.export_excel,
-            bg=self.accent_blue,
-            fg="#111827",
-            font=("Segoe UI", 10, "bold"),
-            relief="flat",
-            padx=18,
-            pady=7,
-            cursor="hand2"
-        ).pack(side="right")
-
-    def clear_document(self):
-        if self.items or self.pdf_path.get() or self.project_name.get():
-            if not messagebox.askyesno("Clear Dokumen", "Kosongkan dokumen semasa dan set semula senarai item?"):
-                return
-        self.pdf_path.set("")
-        self.project_name.set("")
-        self.items = []
-        self.refresh_table()
-        self.status_var.set("Dokumen dikosongkan. Sedia untuk memuat naik fail PDF baharu.")
-
-    def toggle_pricing_mode(self):
-        if not self.items:
-            return
-        use_auto = self.auto_price_var.get()
-        for it in self.items:
-            if use_auto:
-                sp = match_spec_and_rate(it.get("subhead", it["description"]), self.rates_db, True)
-                it["rate"] = sp["rate"]
-            else:
-                it["rate"] = 0.0
-        self.refresh_table()
-
-    def load_pdf(self):
-        path = filedialog.askopenfilename(filetypes=[("PDF Drawings", "*.pdf")])
-        if not path:
-            return
-        self.pdf_path.set(path)
-        self.project_name.set(os.path.splitext(os.path.basename(path))[0])
+    def toggle_theme(self):
+        self.apply_vars()
+        self.theme = "cerah" if self.theme == "gelap" else "gelap"
         try:
-            self.items = extract_from_cad_pdf(path, self.rates_db, self.auto_price_var.get())
+            core.write_json(self.settings_file, {"theme": self.theme})
+        except OSError:
+            pass
+        index = self.bill_index()
+        self.build_ui()
+        self.load_vars(index)
+
+    # ------------------------------------------------------------ Keadaan
+    def bill_index(self):
+        current = self.bill_box.current()
+        return current if 0 <= current < len(self.project["bills"]) else 0
+
+    def load_vars(self, bill=0):
+        p = self.project
+        self.title_var.set(p["title"])
+        self.name_var.set(p["name"])
+        self.cont_var.set(f"{p['contingency']:g}")
+        self.sst_var.set(f"{p['sst']:g}")
+        values = [f"{core.bill_letter(i)} - {n}" for i, n in enumerate(p["bills"])]
+        self.bill_box["values"] = values
+        self.bill_box.current(min(max(bill, 0), len(values) - 1))
+        self.refresh_table()
+
+    def snapshot(self):
+        self.undo_stack.append(copy.deepcopy(self.project))
+        del self.undo_stack[:-100]
+        self.redo_stack.clear()
+
+    def apply_vars(self):
+        new = {"title": self.title_var.get().strip(), "name": self.name_var.get().strip()}
+        for key, var in (("contingency", self.cont_var), ("sst", self.sst_var)):
+            try:
+                v = float(var.get() or 0)
+                if not 0 <= v <= 100:
+                    raise ValueError
+                new[key] = v
+            except ValueError:
+                var.set(f"{self.project[key]:g}")
+                self.status_var.set("Peratus mestilah nombor antara 0 dan 100.")
+        if any(self.project[k] != v for k, v in new.items()):
+            self.snapshot()
+            self.project.update(new)
             self.refresh_table()
-            if not self.items:
-                self.status_var.set("Tiada jadual LEGEND (DETAILS & QTY) dijumpai dalam PDF ini.")
-                messagebox.showwarning("Tiada Legend", "Tiada jadual LEGEND (DETAILS & QTY) dijumpai dalam PDF ini.")
-            else:
-                self.status_var.set(f"{len(self.items)} item dimuatkan. Klik dua kali pada baris untuk sunting.")
-        except Exception as e:
-            self.status_var.set("Ralat semasa membaca fail PDF.")
-            messagebox.showerror("Ralat", f"Gagal membaca PDF:\n{e}")
+
+    def undo(self, source=None, target=None):
+        source = self.undo_stack if source is None else source
+        target = self.redo_stack if target is None else target
+        if source:
+            index = self.bill_index()
+            target.append(copy.deepcopy(self.project))
+            self.project = source.pop()
+            self.load_vars(index)
+
+    def redo(self):
+        self.undo(self.redo_stack, self.undo_stack)
 
     def refresh_table(self):
-        for r in self.tree.get_children():
-            self.tree.delete(r)
-        grand_total = 0.0
-        for idx, it in enumerate(self.items):
-            r_num = eval_rate_number(it["rate"])
-            amt = float(it["qty"]) * r_num
-            grand_total += amt
-            tag = "evenrow" if idx % 2 == 1 else "oddrow"
-            self.tree.insert(
-                "", "end", iid=str(idx), tags=(tag,),
-                values=(
-                    idx + 1,
-                    it.get("section", "OTHER ITEM"),
-                    it.get("subhead", it["description"]),
-                    it["unit"],
-                    it["qty"],
-                    format_rate_display(it["rate"]),
-                    f"{amt:,.2f}"
-                )
-            )
-        self.total_var.set(f"Jumlah Keseluruhan: RM {grand_total:,.2f}")
+        selected = self.tree.selection()
+        self.tree.delete(*self.tree.get_children())
+        query = self.search_var.get().strip().lower()
+        shown = 0
+        for idx, it in enumerate(self.project["items"]):
+            text = f"{it['section']} {it['subhead']} {it['description']}".lower()
+            if query and query not in text:
+                continue
+            self.tree.insert("", "end", iid=str(idx), tags=("alt",) if shown % 2 else (), values=(
+                idx + 1, core.bill_letter(it["bill"]), it["section"], it["subhead"], it["unit"], it["qty"],
+                core.format_rate_display(it["rate"]), f"{core.item_amount(it):,.2f}"))
+            shown += 1
+        keep = [s for s in selected if self.tree.exists(s)]
+        if keep:
+            self.tree.selection_set(keep)
+        t = core.totals(self.project)
+        index = self.bill_index()
+        self.total_var.set(f"Bill {core.bill_letter(index)}: RM {t['bills'][index]:,.2f}    "
+                           f"Jumlah Besar: RM {t['grand']:,.2f}")
+        mark = "* " if self.project != self.saved_state else ""
+        name = os.path.basename(self.project_path) if self.project_path else "Projek belum disimpan"
+        self.root.title(f"{mark}{name} - Auto BQ Generator v{APP_VERSION}")
 
-    def edit_item_popup(self, event):
-        sel = self.tree.focus()
-        if not sel:
+    # ------------------------------------------------------------ Projek
+    def confirm_discard(self):
+        self.apply_vars()
+        if self.project == self.saved_state:
+            return True
+        answer = messagebox.askyesnocancel("Belum Disimpan", "Simpan perubahan pada projek semasa?")
+        if answer is None:
+            return False
+        return self.save() if answer else True
+
+    def set_project(self, project, path):
+        self.project, self.project_path = project, path
+        self.saved_state = copy.deepcopy(project)
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+        self.search_var.set("")
+        self.load_vars()
+
+    def new(self):
+        if self.confirm_discard():
+            self.set_project(core.new_project(), None)
+            self.status_var.set("Projek baharu.")
+
+    def open_project(self, path=None):
+        if not self.confirm_discard():
             return
-        idx = int(sel)
-        item = self.items[idx]
-
-        popup = tk.Toplevel(self.root)
-        popup.title("Sunting Item & Harga BQ")
-        popup.geometry("480x310")
-        popup.configure(bg=self.bg_card)
-
-        tk.Label(popup, text="Kategori:", bg=self.bg_card, fg="#e5e7eb").grid(row=0, column=0, padx=12, pady=6, sticky="w")
-        e_sec = tk.Entry(popup, width=40)
-        e_sec.insert(0, item.get("section", "OTHER ITEM"))
-        e_sec.grid(row=0, column=1, padx=12, pady=6)
-
-        tk.Label(popup, text="Sub-Tajuk:", bg=self.bg_card, fg="#e5e7eb").grid(row=1, column=0, padx=12, pady=6, sticky="w")
-        e_sub = tk.Entry(popup, width=40)
-        e_sub.insert(0, item.get("subhead", item["description"]))
-        e_sub.grid(row=1, column=1, padx=12, pady=6)
-
-        tk.Label(popup, text="Unit:", bg=self.bg_card, fg="#e5e7eb").grid(row=2, column=0, padx=12, pady=6, sticky="w")
-        e_unit = tk.Entry(popup, width=16)
-        e_unit.insert(0, item["unit"])
-        e_unit.grid(row=2, column=1, padx=12, pady=6, sticky="w")
-
-        tk.Label(popup, text="QTY:", bg=self.bg_card, fg="#e5e7eb").grid(row=3, column=0, padx=12, pady=6, sticky="w")
-        e_qty = tk.Entry(popup, width=16)
-        e_qty.insert(0, str(item["qty"]))
-        e_qty.grid(row=3, column=1, padx=12, pady=6, sticky="w")
-
-        tk.Label(popup, text="Rate (RM):", bg=self.bg_card, fg="#e5e7eb").grid(row=4, column=0, padx=12, pady=6, sticky="w")
-        e_rate = tk.Entry(popup, width=24)
-        e_rate.insert(0, str(item["rate"]))
-        e_rate.grid(row=4, column=1, padx=12, pady=6, sticky="w")
-
-        save_to_db_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(
-            popup,
-            text="Simpan harga ini ke Pangkalan Harga Auto",
-            variable=save_to_db_var,
-            bg=self.bg_card,
-            fg=self.accent_green,
-            selectcolor="#111827"
-        ).grid(row=5, column=1, sticky="w", padx=12, pady=4)
-
-        def save():
-            try:
-                q_val = float(e_qty.get())
-                raw_r = e_rate.get().strip().replace(",", "")
-                r_num = eval_rate_number(raw_r)
-                item["section"] = e_sec.get().strip().upper()
-                item["subhead"] = e_sub.get().strip().upper()
-                item["unit"] = e_unit.get().strip()
-                item["qty"] = int(q_val) if q_val.is_integer() else q_val
-                item["rate"] = float(raw_r) if not raw_r.startswith("=") else raw_r
-                if save_to_db_var.get() and r_num > 0:
-                    self.rates_db[item["subhead"]] = item["rate"]
-                    save_rates(self.rates_db)
-                self.refresh_table()
-                popup.destroy()
-            except ValueError:
-                messagebox.showerror("Ralat", "QTY dan Rate mestilah nilai atau formula sah.")
-
-        tk.Button(popup, text="Simpan", command=save, bg=self.accent_blue, fg="#111827", font=("Segoe UI", 9, "bold"), relief="flat", padx=16, pady=5).grid(row=6, column=1, pady=12, sticky="e", padx=12)
-
-    def add_item_popup(self):
-        self.items.append({
-            "section": "OTHER ITEM",
-            "subhead": "ITEM TAMBAHAN BARU",
-            "description": "Supply, deliver, install, testing and commissioning of additional item in accordance with drawings and specifications.",
-            "unit": "Nos",
-            "qty": 1,
-            "rate": 0.0,
-        })
-        self.refresh_table()
-        last_id = str(len(self.items) - 1)
-        self.tree.selection_set(last_id)
-        self.tree.focus(last_id)
-        self.edit_item_popup(None)
-
-    def delete_selected_item(self):
-        sel = self.tree.focus()
-        if not sel:
+        path = path or filedialog.askopenfilename(filetypes=[("Projek Auto BQ", "*.abq")])
+        if not path:
             return
-        del self.items[int(sel)]
-        self.refresh_table()
-
-    def manage_rates_popup(self):
-        win = tk.Toplevel(self.root)
-        win.title("Pangkalan Harga Automatik (rates_db.json)")
-        win.geometry("660x440")
-        win.configure(bg=self.bg_card)
-
-        tree_r = ttk.Treeview(win, columns=("desc", "rate"), show="headings", height=14, style="Modern.Treeview")
-        tree_r.heading("desc", text="Nama Item Standard")
-        tree_r.heading("rate", text="Harga / Formula Rujukan (RM)")
-        tree_r.column("desc", width=430)
-        tree_r.column("rate", width=180, anchor="e")
-        tree_r.pack(fill="both", expand=True, padx=12, pady=10)
-
-        def reload_r():
-            for row in tree_r.get_children():
-                tree_r.delete(row)
-            for k, v in sorted(self.rates_db.items()):
-                tree_r.insert("", "end", iid=k, values=(k, format_rate_display(v)))
-
-        reload_r()
-
-        frm = tk.Frame(win, bg=self.bg_card)
-        frm.pack(fill="x", padx=12, pady=8)
-        tk.Label(frm, text="Item:", bg=self.bg_card, fg="#e5e7eb").pack(side="left")
-        ent_k = tk.Entry(frm, width=30)
-        ent_k.pack(side="left", padx=4)
-        tk.Label(frm, text="RM:", bg=self.bg_card, fg="#e5e7eb").pack(side="left")
-        ent_v = tk.Entry(frm, width=16)
-        ent_v.pack(side="left", padx=4)
-
-        def on_select(e):
-            s = tree_r.focus()
-            if s:
-                ent_k.delete(0, tk.END)
-                ent_k.insert(0, s)
-                ent_v.delete(0, tk.END)
-                ent_v.insert(0, str(self.rates_db[s]))
-
-        tree_r.bind("<<TreeviewSelect>>", on_select)
-
-        def upsert_rate():
-            k = ent_k.get().strip().upper()
-            raw_v = ent_v.get().strip().replace(",", "")
-            if not k or not raw_v:
-                return
-            if not raw_v.startswith("="):
-                try:
-                    raw_v = float(raw_v)
-                except ValueError:
-                    messagebox.showerror("Ralat", "Masukkan harga nombor atau formula bermula dengan '='.")
-                    return
-            self.rates_db[k] = raw_v
-            save_rates(self.rates_db)
-            reload_r()
-            if self.auto_price_var.get():
-                self.toggle_pricing_mode()
-
-        tk.Button(frm, text="Simpan / Kemaskini", command=upsert_rate, bg=self.accent_green, fg="#111827", font=("Segoe UI", 9, "bold"), relief="flat", padx=10).pack(side="left", padx=6)
-
-    def check_for_updates(self):
-        api_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
         try:
-            req = urllib.request.Request(api_url, headers={"User-Agent": "AutoBQ-Updater"})
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-
-            latest_tag = data.get("tag_name", "").lstrip("v")
-            if not latest_tag or latest_tag == APP_VERSION:
-                messagebox.showinfo("Kemaskini", f"Aplikasi anda sudah menggunakan versi terkini (v{APP_VERSION}).")
-                return
-
-            exe_url = None
-            for asset in data.get("assets", []):
-                if asset.get("name", "").endswith(".exe"):
-                    exe_url = asset.get("browser_download_url")
-                    break
-
-            if not exe_url:
-                messagebox.showwarning("Kemaskini", f"Versi baharu v{latest_tag} dijumpai, tetapi fail .exe belum tersedia dalam Release.")
-                return
-
-            if not messagebox.askyesno("Versi Baharu Dijumpai", f"Versi baharu v{latest_tag} tersedia (Semasa: v{APP_VERSION}).\n\nMuat turun dan pasang kemaskini sekarang?"):
-                return
-
-            if not getattr(sys, "frozen", False):
-                messagebox.showinfo("Mod Skrip", "Fungsi auto-ganti .exe hanya aktif apabila dijalankan daripada fail AutoBQ_Generator.exe.")
-                return
-
-            current_exe = sys.executable
-            new_exe = current_exe + ".new"
-            urllib.request.urlretrieve(exe_url, new_exe)
-
-            exe_name = os.path.basename(current_exe)
-            bat_path = os.path.join(get_app_dir(), "update_autobq.bat")
-            with open(bat_path, "w", encoding="utf-8") as bf:
-                bf.write(
-                    f'@echo off\n'
-                    f'taskkill /F /IM "{exe_name}" /T > nul 2>&1\n'
-                    f'timeout /t 2 /nobreak > nul\n'
-                    f'move /y "{new_exe}" "{current_exe}"\n'
-                    f'start "" "{current_exe}"\n'
-                    f'del "%~f0"\n'
-                )
-
-            subprocess.Popen(["cmd", "/c", bat_path], creationflags=0x08000000)
-            self.root.destroy()
-            sys.exit(0)
-
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                messagebox.showinfo("Kemaskini", f"Tiada keluaran (Release) baharu diterbitkan lagi. Versi semasa: v{APP_VERSION}.")
-            else:
-                messagebox.showerror("Ralat Kemaskini", f"Gagal menyemak kemaskini (HTTP {e.code}).")
+            self.set_project(core.load_project(path), path)
+            self.status_var.set(f"Projek dibuka: {os.path.basename(path)}")
         except Exception as e:
-            messagebox.showerror("Ralat Kemaskini", f"Gagal menyambung ke pelayan kemaskini:\n{e}")
+            messagebox.showerror("Ralat", f"Gagal membuka projek:\n{e}")
+
+    def save(self):
+        self.apply_vars()
+        if not self.project_path:
+            return self.save_as()
+        try:
+            core.save_project(self.project_path, self.project)
+        except OSError as e:
+            messagebox.showerror("Ralat", f"Gagal menyimpan projek:\n{e}")
+            return False
+        self.saved_state = copy.deepcopy(self.project)
+        self.refresh_table()
+        self.status_var.set("Projek disimpan.")
+        return True
+
+    def save_as(self):
+        path = filedialog.asksaveasfilename(defaultextension=".abq", filetypes=[("Projek Auto BQ", "*.abq")],
+                                            initialfile=self.file_stem("Projek") + ".abq")
+        if not path:
+            return False
+        self.project_path = path
+        return self.save()
+
+    def quit_app(self):
+        if self.confirm_discard():
+            self.root.destroy()
+
+    # ------------------------------------------------------------ PDF
+    def on_drop(self, event):
+        paths = self.root.tk.splitlist(event.data)
+        projects = [p for p in paths if p.lower().endswith(".abq")]
+        if projects:
+            self.open_project(projects[0])
+            return
+        self.import_pdfs([p for p in paths if p.lower().endswith(".pdf")])
+
+    def import_pdfs(self, paths=None):
+        if paths is None:
+            paths = filedialog.askopenfilenames(filetypes=[("Pelan PDF", "*.pdf")])
+        if not paths:
+            return
+        self.apply_vars()
+        bill = self.bill_index()
+        found, report = [], []
+        self.root.config(cursor="watch")
+        self.root.update_idletasks()
+        for path in paths:
+            name = os.path.basename(path)
+            try:
+                items, pages, hit = core.extract_from_cad_pdf(path, self.rates, self.auto_price_var.get(), bill)
+                found += items
+                if items:
+                    report.append(f"{name}: {len(items)} item (muka surat {', '.join(map(str, hit))} daripada {pages})")
+                else:
+                    report.append(f"{name}: tiada jadual LEGEND (DETAILS & QTY)")
+            except Exception as e:
+                report.append(f"{name}: gagal dibaca ({e})")
+        self.root.config(cursor="")
+        if found:
+            self.snapshot()
+            self.project["items"] += found
+            if not self.project["name"]:
+                self.project["name"] = os.path.splitext(os.path.basename(paths[0]))[0]
+            self.load_vars(bill)
+        self.status_var.set(f"{len(found)} item ditambah ke Bill {core.bill_letter(bill)}.")
+        messagebox.showinfo("Hasil Bacaan PDF", "\n".join(report))
+
+    # ------------------------------------------------------------ Bill
+    def ask_bill_name(self, initial=""):
+        name = simpledialog.askstring("Bill", "Nama Bill (cth: ROAD LIGHTING SYSTEM):",
+                                      initialvalue=initial, parent=self.root)
+        return (name or "").strip().upper()
+
+    def add_bill(self):
+        name = self.ask_bill_name()
+        if name:
+            self.snapshot()
+            self.project["bills"].append(name)
+            self.load_vars(len(self.project["bills"]) - 1)
+
+    def rename_bill(self):
+        index = self.bill_index()
+        name = self.ask_bill_name(self.project["bills"][index])
+        if name:
+            self.snapshot()
+            self.project["bills"][index] = name
+            self.load_vars(index)
+
+    def delete_bill(self):
+        index = self.bill_index()
+        if len(self.project["bills"]) == 1:
+            messagebox.showinfo("Bill", "Projek mesti ada sekurang-kurangnya satu Bill.")
+            return
+        count = sum(it["bill"] == index for it in self.project["items"])
+        if not messagebox.askyesno("Padam Bill", f"Padam Bill ini berserta {count} item di dalamnya?"):
+            return
+        self.snapshot()
+        del self.project["bills"][index]
+        self.project["items"] = [it for it in self.project["items"] if it["bill"] != index]
+        for it in self.project["items"]:
+            if it["bill"] > index:
+                it["bill"] -= 1
+        self.load_vars(0)
+
+    # ------------------------------------------------------------ Item
+    def toggle_pricing(self):
+        if not self.project["items"]:
+            return
+        auto = self.auto_price_var.get()
+        if not auto and not messagebox.askyesno("Kosongkan Harga", "Set semua harga item kepada 0?"):
+            self.auto_price_var.set(True)
+            return
+        self.snapshot()
+        self.reprice(auto)
+
+    def reprice(self, auto=True):
+        for it in self.project["items"]:
+            it["rate"] = core.lookup_rate(it.get("key"), it["subhead"], self.rates) if auto else 0.0
+        self.refresh_table()
+
+    def add_item(self):
+        self.item_dialog(None)
+
+    def edit_selected(self):
+        sel = self.tree.selection()
+        if sel:
+            self.item_dialog(int(sel[0]))
+
+    def delete_selected(self):
+        sel = sorted((int(s) for s in self.tree.selection()), reverse=True)
+        if not sel:
+            return
+        self.snapshot()
+        for i in sel:
+            del self.project["items"][i]
+        self.tree.selection_set(())
+        self.refresh_table()
+        self.status_var.set(f"{len(sel)} item dipadam. Ctrl+Z untuk batalkan.")
+
+    def dialog(self, title):
+        win = tk.Toplevel(self.root)
+        win.title(title)
+        win.configure(bg=self.colors["card"], padx=self.px(14), pady=self.px(12))
+        win.transient(self.root)
+        win.bind("<Escape>", lambda _e: win.destroy())
+        win.after(50, lambda: win.winfo_exists() and win.grab_set())
+        return win
+
+    def item_dialog(self, index):
+        self.apply_vars()
+        if index is None:
+            item = {"bill": self.bill_index(), "key": "", "section": "OTHER ITEM", "subhead": "",
+                    "description": "Supply, deliver, install, testing and commissioning of additional item in accordance with drawings and specifications.",
+                    "unit": "Nos", "qty": 1, "rate": 0.0}
+        else:
+            item = self.project["items"][index]
+        c = self.colors
+        win = self.dialog("Tambah Item" if index is None else "Sunting Item")
+        win.columnconfigure(1, weight=1)
+        bills = list(self.bill_box["values"])
+        bill_var = tk.StringVar(value=bills[item["bill"]])
+        self.label(win, "Bill:").grid(row=0, column=0, sticky="w", pady=3)
+        box = ttk.Combobox(win, textvariable=bill_var, values=bills, state="readonly", width=48)
+        box.grid(row=0, column=1, sticky="ew", pady=3)
+        fields = {}
+        for row, (key, text) in enumerate((("section", "Kategori:"), ("subhead", "Sub-Tajuk:"), ("unit", "Unit:"),
+                                           ("qty", "QTY:"), ("rate", "Rate (RM):")), start=1):
+            fields[key] = tk.StringVar(value=str(item[key]))
+            self.label(win, text).grid(row=row, column=0, sticky="w", pady=3, padx=(0, 8))
+            self.entry(win, fields[key], 52).grid(row=row, column=1, sticky="ew", pady=3, ipady=2)
+        self.label(win, "Huraian:").grid(row=6, column=0, sticky="nw", pady=3)
+        desc = tk.Text(win, width=52, height=6, wrap="word", bg=c["field"], fg=c["fg"], relief="flat",
+                       insertbackground=c["fg"], font=(FONT, 10), highlightthickness=1,
+                       highlightbackground=c["line"])
+        desc.insert("1.0", item["description"])
+        desc.grid(row=6, column=1, sticky="nsew", pady=3)
+        remember = tk.BooleanVar(value=True)
+        tk.Checkbutton(win, text="Simpan harga ini ke Pangkalan Harga", variable=remember, bg=c["card"],
+                       fg=c["good"], selectcolor=c["field"], activebackground=c["card"]).grid(row=7, column=1, sticky="w")
+
+        def ok(_e=None):
+            try:
+                qty = float(fields["qty"].get().replace(",", ""))
+                rate = core.parse_rate(fields["rate"].get())
+                if not 0 <= qty < 1e12:
+                    raise ValueError
+            except ValueError:
+                messagebox.showerror("Ralat", "QTY dan Rate mestilah nombor atau formula sah.", parent=win)
+                return
+            subhead = fields["subhead"].get().strip().upper()
+            if not subhead:
+                messagebox.showerror("Ralat", "Sub-Tajuk diperlukan.", parent=win)
+                return
+            new = dict(item, bill=bills.index(bill_var.get()), subhead=subhead,
+                       section=fields["section"].get().strip().upper() or "OTHER ITEM",
+                       unit=fields["unit"].get().strip(), qty=int(qty) if qty.is_integer() else qty,
+                       rate=rate, description=desc.get("1.0", "end").strip())
+            new["key"] = item["key"] or subhead
+            self.snapshot()
+            if index is None:
+                self.project["items"].append(new)
+            else:
+                self.project["items"][index] = new
+            if remember.get() and core.eval_rate_number(rate) > 0:
+                # Disimpan ikut nama item dalam PDF supaya digunakan semula pada pelan lain.
+                self.rates[new["key"]] = rate
+                self.rates[subhead] = rate
+                self.persist_rates()
+            win.destroy()
+            self.refresh_table()
+
+        self.button(win, "Simpan", ok, True).grid(row=8, column=1, sticky="e", pady=(10, 0))
+        win.bind("<Control-Return>", ok)
+
+    # ------------------------------------------------------------ Harga
+    def persist_rates(self):
+        try:
+            core.write_json(self.rates_file, self.rates)
+        except OSError as e:
+            messagebox.showerror("Ralat", f"Harga tidak dapat disimpan:\n{e}")
+
+    def manage_rates(self):
+        win = self.dialog("Pangkalan Harga")
+        win.geometry(f"{self.px(720)}x{self.px(480)}")
+        tree = ttk.Treeview(win, columns=("item", "rate"), show="headings", style="BQ.Treeview")
+        tree.heading("item", text="Nama Item")
+        tree.heading("rate", text="Harga / Formula (RM)")
+        tree.column("item", width=self.px(480))
+        tree.column("rate", width=self.px(190), anchor="e")
+        form = tk.Frame(win, bg=self.colors["card"])
+        form.pack(side="bottom", fill="x", pady=(8, 0))
+        tree.pack(fill="both", expand=True)
+        key, value = tk.StringVar(), tk.StringVar()
+
+        def reload():
+            tree.delete(*tree.get_children())
+            for k, v in sorted(self.rates.items()):
+                tree.insert("", "end", iid=k, values=(k, core.format_rate_display(v)))
+
+        def pick(_e):
+            if tree.selection():
+                k = tree.selection()[0]
+                key.set(k)
+                value.set(str(self.rates[k]))
+
+        def commit():
+            self.persist_rates()
+            if self.auto_price_var.get() and self.project["items"] and messagebox.askyesno(
+                    "Kemaskini Item", "Gunakan harga ini pada item projek semasa?", parent=win):
+                self.snapshot()
+                self.reprice()
+            reload()
+
+        def upsert():
+            try:
+                k = key.get().strip().upper()
+                if not k:
+                    raise ValueError
+                self.rates[k] = core.parse_rate(value.get())
+            except ValueError:
+                messagebox.showerror("Ralat", "Isi nama item dan harga (nombor atau formula '=').", parent=win)
+                return
+            commit()
+
+        def remove():
+            if tree.selection():
+                for k in tree.selection():
+                    self.rates.pop(k, None)
+                self.persist_rates()
+                self.rates = core.load_rates(self.rates_file)
+                reload()
+
+        tree.bind("<<TreeviewSelect>>", pick)
+        self.label(form, "Item:").pack(side="left")
+        self.entry(form, key, 28).pack(side="left", padx=4)
+        self.label(form, "RM:").pack(side="left")
+        self.entry(form, value, 14).pack(side="left", padx=4)
+        self.button(form, "Simpan", upsert, True).pack(side="left", padx=4)
+        self.button(form, "Padam", remove).pack(side="left")
+        self.button(form, "Import", lambda: (self.import_rates(), reload())).pack(side="right")
+        self.button(form, "Eksport", self.export_rates).pack(side="right", padx=4)
+        reload()
+
+    def import_rates(self):
+        path = filedialog.askopenfilename(filetypes=[("Excel atau JSON", "*.xlsx *.json")])
+        if not path:
+            return
+        try:
+            new, skipped = core.import_rates_file(path)
+        except Exception as e:
+            messagebox.showerror("Ralat", f"Gagal import harga:\n{e}")
+            return
+        if not new or not messagebox.askyesno("Import Harga", f"Import {len(new)} harga ({skipped} baris dilangkau)? "
+                                              "Harga sedia ada dengan nama sama akan diganti."):
+            return
+        self.rates.update(new)
+        self.persist_rates()
+        self.status_var.set(f"{len(new)} harga diimport.")
+        if self.auto_price_var.get() and self.project["items"] and messagebox.askyesno(
+                "Kemaskini Item", "Gunakan harga baharu pada item projek semasa?"):
+            self.snapshot()
+            self.reprice()
+
+    def export_rates(self):
+        path = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=[("Excel", "*.xlsx")],
+                                            initialfile="Pangkalan_Harga.xlsx")
+        if path:
+            self.export_file(lambda: core.export_rates_xlsx(path, self.rates), path)
+
+    # ------------------------------------------------------------ Eksport
+    def file_stem(self, prefix):
+        clean = "".join(ch for ch in self.project["name"] if ch not in '<>:"/\\|?*').strip()[:50]
+        return f"{prefix}_{clean}" if clean else prefix
+
+    def export_file(self, action, path):
+        try:
+            action()
+        except PermissionError:
+            messagebox.showerror("Ralat", "Fail tidak dapat ditulis. Tutup fail itu jika sedang dibuka, kemudian cuba lagi.")
+            return
+        except Exception as e:
+            messagebox.showerror("Ralat", f"Gagal mengeksport:\n{e}")
+            return
+        self.status_var.set(f"Disimpan: {os.path.basename(path)}")
+        if messagebox.askyesno("Berjaya", f"Fail disimpan di:\n{path}\n\nBuka sekarang?") and hasattr(os, "startfile"):
+            try:
+                os.startfile(path)
+            except OSError as e:
+                messagebox.showerror("Ralat", str(e))
+
+    def export_bq(self, builder, ext, kind):
+        self.apply_vars()
+        if not self.project["items"]:
+            messagebox.showwarning("Kosong", "Tiada item. Pilih PDF atau tambah item dahulu.")
+            return
+        path = filedialog.asksaveasfilename(defaultextension=ext, filetypes=[(kind, "*" + ext)],
+                                            initialfile=self.file_stem("BQ") + ext)
+        if path:
+            self.export_file(lambda: builder(self.project, path), path)
 
     def export_excel(self):
-        if not self.items:
-            messagebox.showwarning("Kosong", "Sila pilih fail Drawing PDF terlebih dahulu.")
-            return
-        default_name = f"BQ_{self.project_name.get()[:30].strip()}.xlsx"
-        save_path = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=[("Excel Files", "*.xlsx")], initialfile=default_name)
-        if not save_path:
-            return
-        build_bq_excel(self.project_name.get() or "PROJEK BARU", self.items, save_path)
-        self.status_var.set(f"Fail BQ berjaya disimpan: {os.path.basename(save_path)}")
-        messagebox.showinfo("Berjaya", f"Fail BQ Excel berjaya dijana di:\n{save_path}")
+        self.export_bq(core.build_bq_excel, ".xlsx", "Excel")
+
+    def export_pdf(self):
+        self.export_bq(core.build_bq_pdf, ".pdf", "PDF")
+
+    # ------------------------------------------------------------ Kemaskini
+    def check_for_updates(self):
+        try:
+            req = urllib.request.Request(f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
+                                         headers={"User-Agent": "AutoBQ-Updater"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            latest = data.get("tag_name", "").lstrip("v")
+            if not core.is_newer(latest, APP_VERSION):
+                messagebox.showinfo("Kemaskini", f"Anda sudah menggunakan versi terkini (v{APP_VERSION}).")
+                return
+            asset = next((a for a in data.get("assets", []) if a.get("name") == EXE_ASSET), None)
+            if not asset:
+                messagebox.showwarning("Kemaskini", f"v{latest} dijumpai tetapi fail .exe belum tersedia.")
+                return
+            notes = (data.get("body") or "").strip()[:700]
+            if not messagebox.askyesno("Versi Baharu", f"v{latest} tersedia (semasa v{APP_VERSION}).\n\n{notes}\n\nPasang sekarang?"):
+                return
+            if not getattr(sys, "frozen", False):
+                messagebox.showinfo("Mod Skrip", "Kemaskini automatik hanya untuk fail .exe.")
+                return
+            if not self.confirm_discard():
+                return
+            self.install_update(asset)
+        except urllib.error.HTTPError as e:
+            messagebox.showerror("Ralat Kemaskini", f"Gagal menyemak kemaskini (HTTP {e.code}).")
+        except Exception as e:
+            messagebox.showerror("Ralat Kemaskini", f"Kemaskini gagal:\n{e}")
+
+    def install_update(self, asset):
+        current = sys.executable
+        new = current + ".new"
+        self.status_var.set("Memuat turun kemaskini...")
+        self.root.update_idletasks()
+        urllib.request.urlretrieve(asset["browser_download_url"], new)
+        if os.path.getsize(new) != asset.get("size"):
+            os.remove(new)
+            raise OSError("Muat turun tidak lengkap.")
+        bat = os.path.join(core.get_app_dir(), "update_autobq.bat")
+        with open(bat, "w", encoding="mbcs") as f:
+            f.write('@echo off\n'
+                    f'taskkill /F /IM "{os.path.basename(current)}" /T > nul 2>&1\n'
+                    'timeout /t 2 /nobreak > nul\n'
+                    f'move /y "{new}" "{current}"\n'
+                    f'start "" "{current}"\n'
+                    'del "%~f0"\n')
+        # Proses baharu mesti mengekstrak fail PyInstaller sendiri.
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+        subprocess.Popen(["cmd", "/c", bat], creationflags=0x08000000, env=env)
+        self.root.destroy()
+
+
+def enable_dpi_awareness():
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except (AttributeError, OSError):
+            pass
+
+
+def main():
+    enable_dpi_awareness()
+    root = None
+    if TkinterDnD:
+        try:
+            root = TkinterDnD.Tk()
+        except (RuntimeError, tk.TclError):
+            globals()["TkinterDnD"] = None
+    root = root or tk.Tk()
+    icon = os.path.join(getattr(sys, "_MEIPASS", core.get_app_dir()), "autobq.ico")
+    if sys.platform == "win32" and os.path.exists(icon):
+        root.iconbitmap(default=icon)
+    app = AutoBQApp(root)
+    if len(sys.argv) > 1 and sys.argv[1].lower().endswith(".abq"):
+        root.after(100, lambda: app.open_project(sys.argv[1]))
+    root.mainloop()
 
 
 if __name__ == "__main__":
-    root = tk.Tk()
-    app = AutoBQApp(root)
-    root.mainloop()
+    main()

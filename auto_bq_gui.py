@@ -18,7 +18,7 @@ try:
 except ImportError:
     TkinterDnD = None
 
-APP_VERSION = "3.0.1"
+APP_VERSION = "3.1.0"
 GITHUB_REPO = "tuahwa1990-cpu/AutoBQ-Generator"
 EXE_ASSET = "AutoBQ_Generator.exe"
 FONT = "Segoe UI"
@@ -41,7 +41,9 @@ class AutoBQApp:
         settings = core.read_json(self.settings_file, {})
         self.theme = settings.get("theme") if settings.get("theme") in THEMES else "gelap"
         self.rates = core.load_rates(self.rates_file)
-        self.project = core.new_project()
+        notes = settings.get("notes")
+        self.default_notes = notes if isinstance(notes, list) else list(core.DEFAULT_NOTES)
+        self.project = self.blank_project()
         self.project_path = None
         self.undo_stack, self.redo_stack = [], []
         self.saved_state = copy.deepcopy(self.project)
@@ -54,6 +56,7 @@ class AutoBQApp:
         self.sst_var = tk.StringVar()
         self.bill_var = tk.StringVar()
         self.search_var = tk.StringVar()
+        self.summary_var = tk.BooleanVar()
         self.auto_price_var = tk.BooleanVar(value=True)
         self.status_var = tk.StringVar(value="Sedia. Pilih atau seret fail pelan (.pdf) ke dalam tetingkap.")
         self.total_var = tk.StringVar()
@@ -133,7 +136,7 @@ class AutoBQApp:
         grid.pack(fill="x", pady=(self.px(8), 0))
         grid.columnconfigure(1, weight=1)
         grid.columnconfigure(3, weight=1)
-        for col, (text, var) in enumerate((("Tajuk Kerja:", self.title_var), ("Nama Projek:", self.name_var))):
+        for col, (text, var) in enumerate((("Tajuk BQ:", self.title_var), ("Nama Fail:", self.name_var))):
             self.label(grid, text).grid(row=0, column=col * 2, sticky="w", padx=(0, 6))
             e = self.entry(grid, var)
             e.grid(row=0, column=col * 2 + 1, sticky="ew", padx=(0, self.px(12)), ipady=3)
@@ -163,6 +166,10 @@ class AutoBQApp:
             e.pack(side="left", padx=(4, self.px(12)))
             e.bind("<FocusOut>", lambda _e: self.apply_vars())
             e.bind("<Return>", lambda _e: self.apply_vars())
+        tk.Checkbutton(sums, text="Helaian Summary", variable=self.summary_var, command=self.apply_vars,
+                       bg=c["card"], fg=c["fg"], selectcolor=c["field"], activebackground=c["card"],
+                       activeforeground=c["fg"], font=(FONT, 9)).pack(side="left", padx=(0, self.px(8)))
+        self.button(sums, "Nota BQ", self.edit_notes).pack(side="left")
         self.label(sums, textvariable=self.total_var, fg=c["good"], font=(FONT, 11, "bold")).pack(side="right")
         actions = tk.Frame(bottom, bg=c["card"])
         actions.pack(fill="x")
@@ -211,7 +218,7 @@ class AutoBQApp:
                       ("Eksport PDF...", self.export_pdf, "Ctrl+P"), None, ("Keluar", self.quit_app, ""))),
             ("Sunting", (("Undo", self.undo, "Ctrl+Z"), ("Redo", self.redo, "Ctrl+Y"), None,
                          ("Tambah Item", self.add_item, "Ctrl+I"), ("Sunting Item", self.edit_selected, "Enter"),
-                         ("Padam Item", self.delete_selected, "Delete"))),
+                         ("Padam Item", self.delete_selected, "Delete"), None, ("Sunting Nota BQ...", self.edit_notes, ""))),
             ("Harga", (("Pangkalan Harga...", self.manage_rates, ""), ("Import (Excel/JSON)...", self.import_rates, ""),
                        ("Eksport ke Excel...", self.export_rates, ""))),
             ("Paparan", (("Tukar Tema Cerah / Gelap", self.toggle_theme, "Ctrl+T"),)),
@@ -258,10 +265,7 @@ class AutoBQApp:
     def toggle_theme(self):
         self.apply_vars()
         self.theme = "cerah" if self.theme == "gelap" else "gelap"
-        try:
-            core.write_json(self.settings_file, {"theme": self.theme})
-        except OSError:
-            pass
+        self.save_settings()
         index = self.bill_index()
         self.build_ui()
         self.load_vars(index)
@@ -277,6 +281,7 @@ class AutoBQApp:
         self.name_var.set(p["name"])
         self.cont_var.set(f"{p['contingency']:g}")
         self.sst_var.set(f"{p['sst']:g}")
+        self.summary_var.set(p["summary"])
         values = [f"{core.bill_letter(i)} - {n}" for i, n in enumerate(p["bills"])]
         self.bill_box["values"] = values
         self.bill_box.current(min(max(bill, 0), len(values) - 1))
@@ -288,7 +293,8 @@ class AutoBQApp:
         self.redo_stack.clear()
 
     def apply_vars(self):
-        new = {"title": self.title_var.get().strip(), "name": self.name_var.get().strip()}
+        new = {"title": self.title_var.get().strip(), "name": self.name_var.get().strip(),
+               "summary": self.summary_var.get()}
         for key, var in (("contingency", self.cont_var), ("sst", self.sst_var)):
             try:
                 v = float(var.get() or 0)
@@ -359,7 +365,7 @@ class AutoBQApp:
 
     def new(self):
         if self.confirm_discard():
-            self.set_project(core.new_project(), None)
+            self.set_project(self.blank_project(), None)
             self.status_var.set("Projek baharu.")
 
     def open_project(self, path=None):
@@ -476,6 +482,42 @@ class AutoBQApp:
             if it["bill"] > index:
                 it["bill"] -= 1
         self.load_vars(0)
+
+    def blank_project(self):
+        project = core.new_project()
+        project["notes"] = list(self.default_notes)
+        return project
+
+    def save_settings(self):
+        try:
+            core.write_json(self.settings_file, {"theme": self.theme, "notes": self.default_notes})
+        except OSError:
+            pass
+
+    def edit_notes(self):
+        self.apply_vars()
+        c = self.colors
+        win = self.dialog("Nota BQ")
+        self.label(win, "Satu perenggan setiap baris. Tukar nama pihak berkuasa mengikut projek.").pack(anchor="w")
+        text = tk.Text(win, width=90, height=14, wrap="word", bg=c["field"], fg=c["fg"], relief="flat",
+                       insertbackground=c["fg"], font=(FONT, 10), undo=True)
+        text.insert("1.0", "\n".join(self.project["notes"]))
+        text.pack(fill="both", expand=True, pady=8)
+        keep = tk.BooleanVar(value=True)
+        tk.Checkbutton(win, text="Jadikan nota ini lalai untuk projek baharu", variable=keep, bg=c["card"],
+                       fg=c["good"], selectcolor=c["field"], activebackground=c["card"]).pack(anchor="w")
+
+        def ok():
+            notes = [x.strip() for x in text.get("1.0", "end").split("\n") if x.strip()]
+            self.snapshot()
+            self.project["notes"] = notes
+            if keep.get():
+                self.default_notes = list(notes)
+                self.save_settings()
+            win.destroy()
+            self.refresh_table()
+
+        self.button(win, "Simpan", ok, True).pack(anchor="e")
 
     # ------------------------------------------------------------ Item
     def toggle_pricing(self):

@@ -8,7 +8,9 @@ import sys
 from decimal import ROUND_HALF_UP, Decimal
 
 import openpyxl
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles import Alignment, Border, Font, Side
+from openpyxl.worksheet.page import PageMargins
+from openpyxl.worksheet.pagebreak import Break
 from pypdf import PdfReader
 
 
@@ -421,7 +423,7 @@ DEFAULT_NOTES = [
 
 def new_project():
     return {"name": "", "title": "PROPOSED TRAFFIC LIGHT SYSTEM WORKS", "bills": [DEFAULT_BILL],
-            "items": [], "contingency": 0.0, "sst": 0.0}
+            "items": [], "contingency": 0.0, "sst": 0.0, "notes": list(DEFAULT_NOTES), "summary": False}
 
 
 def save_project(path, project):
@@ -435,6 +437,7 @@ def load_project(path):
     project = new_project()
     project.update({k: data[k] for k in project if k in data})
     project["bills"] = [str(b) for b in project["bills"]] or [DEFAULT_BILL]
+    project["notes"] = [str(n) for n in project["notes"]]
     for it in project["items"]:
         for field in ("section", "subhead", "description", "unit", "qty", "rate"):
             if field not in it:
@@ -528,123 +531,210 @@ def import_rates_file(path):
     return result, skipped
 
 
-# ---------------------------------------------------------------- Excel BQ
-_THIN = Side(style="thin", color="808080")
-_BORDER = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
+# ---------------------------------------------------------------- Excel BQ (templat BQ pengguna)
+_THIN = Side(style="thin", color="000000")
+_MEDIUM = Side(style="medium", color="000000")
+_BOX = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
+_SIDES = Border(left=_THIN, right=_THIN)
+_MONEY = '_(* #,##0.00_);_(* \\(#,##0.00\\);_(* "-"??_);_(@_)'
+_FONT = "Arial Narrow"
+_WIDTHS = (6.140625, 49.28515625, 5.0, 5.7109375, 9.42578125, 13.85546875)
+_LINE = 12.75
+_CHARS = 58           # anggaran aksara satu baris dalam lajur huraian
+_BODY = 635.0         # tinggi (pt) untuk isi setiap muka A4, selain tajuk dan baris kutipan
 
 
-def _fill(color):
-    return PatternFill(start_color=color, end_color=color, fill_type="solid")
-
-
-def _put(ws, row, col, value, size=10, bold=False, italic=False, h="left", v="center",
-         wrap=False, money=False, color="000000"):
+def _put(ws, row, col, value, bold=False, italic=False, underline=False, h=None, v="top",
+         wrap=False, money=False):
     c = ws.cell(row=row, column=col, value=value)
     # Teks daripada PDF/pengguna tidak boleh menjadi formula Excel.
     if isinstance(value, str) and value.startswith("=") and col not in (5, 6):
         c.data_type = "s"
-    c.font = Font(name="Calibri", size=size, bold=bold, italic=italic, color=color)
+    c.font = Font(name=_FONT, size=10, bold=bold, italic=italic, underline="single" if underline else None)
     c.alignment = Alignment(horizontal=h, vertical=v, wrap_text=wrap)
     if money:
-        c.number_format = "#,##0.00"
+        c.number_format = _MONEY
     return c
 
 
-def _band(ws, row, color=None, height=None):
+def _text_height(text):
+    lines = sum(max(1, -(-len(part) // _CHARS)) for part in str(text).split("\n"))
+    return lines * _LINE
+
+
+def _row(ws, r, height, cells=None):
+    """Satu baris isi dengan garisan menegak pada semua lajur."""
     for col in range(1, 7):
-        cell = ws.cell(row=row, column=col)
-        cell.border = _BORDER
-        if color:
-            cell.fill = _fill(color)
-    if height:
-        ws.row_dimensions[row].height = height
+        ws.cell(row=r, column=col).border = _SIDES
+        ws.cell(row=r, column=col).font = Font(name=_FONT, size=10)
+    for col, value, style in cells or ():
+        _put(ws, r, col, value, **style)
+    ws.row_dimensions[r].height = height
 
 
-def _sheet_setup(ws, title):
-    for letter, width in zip("ABCDEF", (10, 68, 10, 10, 18, 18)):
+def _text_row(text, code=None, **style):
+    style.setdefault("wrap", True)
+    cells = [(2, text, style)]
+    if code:
+        cells.insert(0, (1, code, {"h": "center", "bold": style.get("bold", False)}))
+    return {"height": _text_height(text), "cells": cells}
+
+
+def _gap(height=9.0):
+    return {"height": height, "cells": []}
+
+
+def short_label(item):
+    """Label ringkas untuk item yang berkongsi huraian, cth. '3 x 300mm. (Type 1A)'."""
+    label = item["subhead"].split(" — ")[-1].strip()
+    m = re.match(r"SIGNAL ASPECT (\d+)X(\d+)MM \(TYPE (\w+)\)$", label, re.IGNORECASE)
+    return f"{m[1]} x {m[2]}mm. (Type {m[3].upper()})" if m else label
+
+
+def _item_row(item, text):
+    return {"height": _text_height(text), "item": item, "cells": [
+        (2, text, {"wrap": True, "h": "justify"}), (3, item["unit"], {"h": "center"}),
+        (4, item["qty"], {"h": "center"}), (5, parse_rate(item["rate"]), {"h": "center", "money": True})]}
+
+
+def _blocks(name, items, notes):
+    """Senarai blok; baris dalam satu blok tidak dipisahkan antara muka surat."""
+    head = name.upper() + ("S" if name.upper() == DEFAULT_BILL else "")
+    intro = [_text_row(head, bold=True, underline=True)]
+    notes = [n for n in notes if n.strip()]
+    if notes:
+        intro.append(_text_row("NOTE", bold=True, underline=True))
+    blocks = [intro + [_text_row(n, h="justify") for n in notes] + [_gap(18)]]
+    for section, sec_items in group_sections(items).items():
+        lead = [_text_row(section, bold=True, underline=True), _gap()]
+        groups = []
+        for it in sec_items:
+            if groups and groups[-1][0]["description"] == it["description"]:
+                groups[-1].append(it)
+            else:
+                groups.append([it])
+        for group in groups:
+            first = group[0]
+            if len(group) == 1:
+                rows = [_text_row(first["subhead"].split(" — ")[0], underline=True),
+                        _item_row(first, first["description"]), _gap(18)]
+            else:
+                rows = [_text_row(first["description"], h="justify"), _gap()]
+                rows += [_item_row(it, short_label(it)) for it in group] + [_gap(18)]
+            blocks.append(lead + rows)
+            lead = []
+    return blocks
+
+
+def _paginate(blocks):
+    pages, used = [[]], 0.0
+    for block in blocks:
+        height = sum(x["height"] for x in block)
+        if pages[-1] and used + height > _BODY:
+            pages.append([])
+            used = 0.0
+        pages[-1].extend(block)
+        used += height
+    return pages
+
+
+def _sheet_setup(ws, title, bill_line, footer):
+    for letter, width in zip("ABCDEF", _WIDTHS):
         ws.column_dimensions[letter].width = width
     ws.merge_cells("A1:F1")
-    _put(ws, 1, 1, title, size=12, bold=True, wrap=True)
-    ws.row_dimensions[1].height = 34
-    ws.page_setup.paperSize = ws.PAPERSIZE_A4
-    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
-    ws.sheet_properties.pageSetUpPr.fitToPage = True
-    ws.oddFooter.right.text = "&P / &N"
+    _put(ws, 1, 1, title, bold=True, v="center", wrap=True)
+    ws.row_dimensions[1].height = 41.25
+    ws.row_dimensions[2].height = 11.25
+    _put(ws, 3, 1, bill_line, bold=True)
+    ws["A3"].border = Border(left=_MEDIUM, top=_MEDIUM, bottom=_MEDIUM)
+    ws["B3"].border = Border(right=_MEDIUM, top=_MEDIUM, bottom=_MEDIUM)
+    ws.row_dimensions[3].height = 14.45
+    ws.row_dimensions[4].height = 12.75
+    for col in range(1, 7):
+        ws.cell(row=4, column=col).border = Border(bottom=_THIN)
+    for col, text in enumerate(["ITEM", "DESCRIPTION", "UNIT", "QTY", "RATE \n(RM)", "AMOUNT \n(RM)"], 1):
+        _put(ws, 5, col, text, bold=True, h="center", v="center", wrap=True).border = _BOX
+    ws.row_dimensions[5].height = 25.5
+    ws.print_title_rows = "1:5"
+    ws.page_setup.paperSize = 9
+    ws.page_setup.orientation = "portrait"
+    ws.page_margins = PageMargins(left=0.9055, right=0.315, top=0.3543, bottom=0.3543,
+                                  header=0.315, footer=0.1181)
+    ws.print_options.horizontalCentered = True
+    ws.oddFooter.center.text = footer
 
 
-def _bill_sheet(ws, project_title, letter, name, items):
-    _sheet_setup(ws, project_title)
-    _put(ws, 3, 2, f"BILL {letter} - {name.upper()}", size=11, bold=True)
-    for col, text in enumerate(["ITEM", "DESCRIPTION", "UNIT", "QTY", "RATE\n(RM)", "AMOUNT\n(RM)"], 1):
-        _put(ws, 5, col, text, bold=True, h="center", wrap=True, color="FFFFFF")
-    _band(ws, 5, "1F4E78", 28)
-    ws.print_title_rows = "5:5"
-    r = 7
-    if name.upper() == DEFAULT_BILL:
-        _put(ws, r, 2, "NOTE", bold=True)
-        for text in DEFAULT_NOTES:
+def _finish(ws, last):
+    ws.print_area = f"A1:F{last}"
+    ws.sheet_view.view = "pageBreakPreview"
+    ws.sheet_view.zoomScale = 100
+    ws.sheet_view.zoomScaleNormal = 100
+    ws.sheet_view.zoomScaleSheetLayoutView = 100
+
+
+def _total_row(ws, r, label, formula, height, h="right"):
+    for col in range(1, 7):
+        ws.cell(row=r, column=col).border = _BOX
+    ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=4)
+    _put(ws, r, 1, label, bold=True, h=h, v="center")
+    _put(ws, r, 6, formula, bold=True, h="center", v="center", money=True)
+    ws.row_dimensions[r].height = height
+
+
+def _bill_sheet(ws, title, letter, name, items, notes):
+    _sheet_setup(ws, title, f"BILL {letter} - {name.upper()}", f"BILL {letter} - &P/&N")
+    _row(ws, 6, 6.0)
+    r, collection = 7, []
+    for number, page in enumerate(_paginate(_blocks(name, items, notes)), 1):
+        start, code, used = r, 0, 0.0
+        for spec in page:
+            _row(ws, r, spec["height"], spec["cells"])
+            if "item" in spec:
+                _put(ws, r, 1, item_code(code), h="center")
+                _put(ws, r, 6, f"=E{r}*$D{r}", h="center", money=True)
+                code += 1
+            used += spec["height"]
             r += 1
-            _put(ws, r, 2, text, size=9, wrap=True)
-            ws.row_dimensions[r].height = 13 * (len(text) // 80 + 1)
+        _row(ws, r, max(6.0, min(_BODY - used, 400.0)))
+        label = f"TO COLLECTION PAGE '{letter}' -{number}"
         r += 1
-    collection, n = [], 0
-    for section, sec_items in group_sections(items).items():
-        r += 1
-        _band(ws, r, "D9E1F2", 22)
-        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
-        _put(ws, r, 2, section, bold=True)
-        r += 1
-        refs = []
-        for it in sec_items:
-            _put(ws, r, 2, it["subhead"], bold=True, italic=True, wrap=True)
-            ws.row_dimensions[r].height = 20
-            r += 1
-            _put(ws, r, 1, item_code(n), h="center", v="top")
-            _put(ws, r, 2, it["description"], v="top", wrap=True)
-            _put(ws, r, 3, it["unit"], h="center", v="top")
-            _put(ws, r, 4, it["qty"], h="center", v="top")
-            _put(ws, r, 5, parse_rate(it["rate"]), h="right", v="top", money=True)
-            _put(ws, r, 6, f"=E{r}*$D{r}", h="right", v="top", money=True)
-            _band(ws, r, height=max(3, len(it["description"]) // 66 + 2) * 14)
-            refs.append(f"F{r}")
-            r += 1
-            n += 1
-        r += 1
-        label = f"TO COLLECTION - {section}"
-        _put(ws, r, 2, label, bold=True, h="right")
-        _put(ws, r, 6, f"=SUM({refs[0]}:{refs[-1]})", bold=True, h="right", money=True)
-        _band(ws, r, "E9EDF4", 22)
+        _total_row(ws, r, label, f"=SUM(F{start}:F{r - 1})", 21)
         collection.append((label, f"F{r}"))
+        ws.row_breaks.append(Break(id=r))
         r += 1
+    _row(ws, r, 12.0)
     r += 1
-    _band(ws, r, "D9E1F2", 24)
-    ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
-    _put(ws, r, 2, "COLLECTION", size=11, bold=True)
+    _row(ws, r, _LINE, [(2, "COLLECTION", {"bold": True, "underline": True})])
     r += 1
     first = r
     for i, (label, ref) in enumerate(collection, 1):
-        _put(ws, r, 1, i, h="center")
-        _put(ws, r, 2, label)
-        _put(ws, r, 6, f"={ref}", h="right", money=True)
-        _band(ws, r, height=20)
+        _row(ws, r, _LINE)
         r += 1
+        _row(ws, r, 15, [(1, i, {"h": "center"}), (2, label, {}), (6, f"={ref}", {"h": "center", "money": True})])
+        r += 1
+    used = 12 + _LINE + len(collection) * (_LINE + 15)
+    _row(ws, r, max(9.0, min(_BODY - used - 9, 400.0)))
     r += 1
-    _put(ws, r, 2, f"TOTAL BILL {letter} CARRIED FORWARD TO SUMMARY OF PRICE (RM)", size=11, bold=True)
-    _put(ws, r, 6, f"=SUM(F{first}:F{r - 2})", size=11, bold=True, h="right", money=True)
-    _band(ws, r, "D9E1F2", 26)
+    _total_row(ws, r, f"TOTAL BILL {letter} CARRIED FORWARD TO SUMMARY OF PRICE", f"=SUM(F{first}:F{r - 1})", 30, "center")
+    _finish(ws, r)
     return f"F{r}"
 
 
 def _full_title(project):
-    return " - ".join(x for x in (project["title"].strip(), project["name"].strip()) if x).upper()
+    return (project["title"].strip() or project["name"].strip()).upper()
 
 
 def _sheet_name(letter, name, taken):
-    base = re.sub(r"[\[\]:*?/\\']", " ", f"{letter}-{name.upper()}")[:31].strip()
+    short = "TRAFFIC LIGHT" if name.upper() == DEFAULT_BILL else name.upper()
+    base = re.sub(r"[\[\]:*?/\\']", " ", f"{letter}-{short}")[:31].strip()
     candidate, i = base, 2
     while candidate in taken:
         candidate, i = f"{base[:28]} {i}", i + 1
     return candidate
+
+
+def wants_summary(project):
+    return bool(project["summary"] or float(project["contingency"]) or float(project["sst"]))
 
 
 def build_bq_excel(project, path):
@@ -652,32 +742,38 @@ def build_bq_excel(project, path):
     if not bills:
         raise ValueError("Tiada item untuk dieksport.")
     wb = openpyxl.Workbook()
-    summary = wb.active
-    summary.title = "SUMMARY"
+    blank = wb.active
     title = _full_title(project)
     refs = []
     for _, letter, name, items in bills:
         ws = wb.create_sheet(_sheet_name(letter, name, wb.sheetnames))
-        cell = _bill_sheet(ws, title, letter, name, items)
+        notes = project["notes"] if name.upper() == DEFAULT_BILL else []
+        cell = _bill_sheet(ws, title, letter, name, items, notes)
         refs.append((letter, name, f"='{ws.title}'!{cell}"))
-    _sheet_setup(summary, title)
-    _put(summary, 3, 2, "SUMMARY OF PRICE", size=11, bold=True)
-    for col, text in ((1, "BILL"), (2, "DESCRIPTION"), (6, "AMOUNT (RM)")):
-        _put(summary, 5, col, text, bold=True, h="center", color="FFFFFF")
-    _band(summary, 5, "1F4E78", 24)
+    wb.remove(blank)
+    if wants_summary(project):
+        _summary_sheet(wb.create_sheet("SUMMARY"), project, title, refs)
+    wb.save(path)
 
-    def line(row, label, value, code=None, bold=False, color=None):
+
+def _summary_sheet(ws, project, title, refs):
+    _sheet_setup(ws, title, "SUMMARY OF PRICE", "SUMMARY - &P/&N")
+    for col, text in enumerate(["BILL", "DESCRIPTION", "", "", "", "AMOUNT \n(RM)"], 1):
+        ws.cell(row=5, column=col).value = text
+
+    def line(row, label, value, code=None, bold=False):
+        _row(ws, row, 21, [(2, label, {"bold": bold, "v": "center"}),
+                           (6, value, {"bold": bold, "h": "center", "v": "center", "money": True})])
         if code:
-            _put(summary, row, 1, code, h="center", bold=bold)
-        _put(summary, row, 2, label, bold=bold)
-        _put(summary, row, 6, value, h="right", money=True, bold=bold)
-        _band(summary, row, color, 22)
+            _put(ws, row, 1, code, h="center", v="center")
+        for col in range(1, 7):
+            ws.cell(row=row, column=col).border = _BOX
 
     r = 6
     for letter, name, formula in refs:
         line(r, f"BILL {letter} - {name.upper()}", formula, letter)
         r += 1
-    line(r, "SUB-TOTAL (RM)", f"=SUM(F6:F{r - 1})", bold=True, color="E9EDF4")
+    line(r, "SUB-TOTAL (RM)", f"=SUM(F6:F{r - 1})", bold=True)
     base = r
     cont, sst = float(project["contingency"]), float(project["sst"])
     if cont:
@@ -687,8 +783,8 @@ def build_bq_excel(project, path):
         r += 1
         line(r, f"SST ({sst:g}%)", f"=ROUND(SUM(F{base}:F{r - 1})*{sst}/100,2)")
     r += 1
-    line(r, "GRAND TOTAL (RM)", f"=SUM(F{base}:F{r - 1})", bold=True, color="D9E1F2")
-    wb.save(path)
+    line(r, "GRAND TOTAL (RM)", f"=SUM(F{base}:F{r - 1})", bold=True)
+    _finish(ws, r)
 
 
 # ---------------------------------------------------------------- PDF BQ
@@ -767,7 +863,7 @@ def build_bq_pdf(project, path):
         rows.append(["", p(f"TOTAL BILL {letter} (RM)", strong), "", "", "", f"{sums['bills'][index]:,.2f}"])
         story += [PageBreak(), p(title, head), p(f"BILL {letter} - {name.upper()}", strong), Spacer(1, 3 * mm)]
         if name.upper() == DEFAULT_BILL:
-            story += [p(x) for x in DEFAULT_NOTES] + [Spacer(1, 3 * mm)]
+            story += [p(x) for x in project["notes"]] + [Spacer(1, 3 * mm)]
         story.append(table(rows, shaded))
 
     def footer(canvas, doc):

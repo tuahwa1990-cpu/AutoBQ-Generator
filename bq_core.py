@@ -541,7 +541,9 @@ _FONT = "Arial Narrow"
 _WIDTHS = (6.140625, 49.28515625, 5.0, 5.7109375, 9.42578125, 13.85546875)
 _LINE = 12.75
 _CHARS = 58           # anggaran aksara satu baris dalam lajur huraian
-_BODY = 635.0         # tinggi (pt) untuk isi setiap muka A4, selain tajuk dan baris kutipan
+_BODY = 620.0         # tinggi (pt) isi setiap muka A4; ada ruang lebih supaya pencetak tidak melimpah
+_MAX_ROW = 390.0      # Excel hadkan tinggi baris 409pt
+_PER_COLLECTION = 18  # baris kutipan bagi setiap muka Collection
 
 
 def _put(ws, row, col, value, bold=False, italic=False, underline=False, h=None, v="top",
@@ -626,11 +628,51 @@ def _blocks(name, items, notes):
     return blocks
 
 
-def _paginate(blocks):
-    pages, used = [[]], 0.0
+def _chunks(text):
+    """Pecahkan teks yang terlalu panjang untuk satu baris Excel."""
+    limit = int(_MAX_ROW / _LINE) * _CHARS
+    parts, current = [], ""
+    for word in re.split(r"(?<=\s)", str(text)):
+        if current and _text_height(current + word) > _MAX_ROW:
+            parts.append(current.rstrip())
+            current = ""
+        while len(word) > limit:
+            parts.append(word[:limit])
+            word = word[limit:]
+        current += word
+    parts.append(current.rstrip())
+    return parts
+
+
+def _split_rows(block):
+    out = []
+    for spec in block:
+        if spec["height"] <= _MAX_ROW:
+            out.append(spec)
+            continue
+        text = next(v for col, v, _ in spec["cells"] if col == 2)
+        for i, part in enumerate(_chunks(text)):
+            cells = [(col, part if col == 2 else v, st) for col, v, st in spec["cells"] if i == 0 or col == 2]
+            new = {"height": _text_height(part), "cells": cells}
+            if i == 0 and "item" in spec:
+                new["item"] = spec["item"]
+            out.append(new)
+    return out
+
+
+def _paginate(blocks, body):
+    units = []
     for block in blocks:
+        block = _split_rows(block)
+        # Blok yang lebih tinggi daripada satu muka dipecahkan mengikut baris.
+        if sum(x["height"] for x in block) > body:
+            units.extend([x] for x in block)
+        else:
+            units.append(block)
+    pages, used = [[]], 0.0
+    for block in units:
         height = sum(x["height"] for x in block)
-        if pages[-1] and used + height > _BODY:
+        if pages[-1] and used + height > body:
             pages.append([])
             used = 0.0
         pages[-1].extend(block)
@@ -638,12 +680,16 @@ def _paginate(blocks):
     return pages
 
 
+def _title_height(title):
+    return max(41.25, -(-len(title) // 80) * _LINE + 3)
+
+
 def _sheet_setup(ws, title, bill_line, footer):
     for letter, width in zip("ABCDEF", _WIDTHS):
         ws.column_dimensions[letter].width = width
     ws.merge_cells("A1:F1")
     _put(ws, 1, 1, title, bold=True, v="center", wrap=True)
-    ws.row_dimensions[1].height = 41.25
+    ws.row_dimensions[1].height = _title_height(title)
     ws.row_dimensions[2].height = 11.25
     _put(ws, 3, 1, bill_line, bold=True)
     ws["A3"].border = Border(left=_MEDIUM, top=_MEDIUM, bottom=_MEDIUM)
@@ -684,8 +730,9 @@ def _total_row(ws, r, label, formula, height, h="right"):
 def _bill_sheet(ws, title, letter, name, items, notes):
     _sheet_setup(ws, title, f"BILL {letter} - {name.upper()}", f"BILL {letter} - &P/&N")
     _row(ws, 6, 6.0)
+    body = _BODY - (_title_height(title) - 41.25)
     r, collection = 7, []
-    for number, page in enumerate(_paginate(_blocks(name, items, notes)), 1):
+    for number, page in enumerate(_paginate(_blocks(name, items, notes), body), 1):
         start, code, used = r, 0, 0.0
         for spec in page:
             _row(ws, r, spec["height"], spec["cells"])
@@ -695,26 +742,32 @@ def _bill_sheet(ws, title, letter, name, items, notes):
                 code += 1
             used += spec["height"]
             r += 1
-        _row(ws, r, max(6.0, min(_BODY - used, 400.0)))
+        _row(ws, r, max(6.0, min(body - used, _MAX_ROW)))
         label = f"TO COLLECTION PAGE '{letter}' -{number}"
         r += 1
         _total_row(ws, r, label, f"=SUM(F{start}:F{r - 1})", 21)
         collection.append((label, f"F{r}"))
         ws.row_breaks.append(Break(id=r))
         r += 1
-    _row(ws, r, 12.0)
-    r += 1
-    _row(ws, r, _LINE, [(2, "COLLECTION", {"bold": True, "underline": True})])
-    r += 1
-    first = r
-    for i, (label, ref) in enumerate(collection, 1):
-        _row(ws, r, _LINE)
+    first = None
+    for start in range(0, len(collection), _PER_COLLECTION):
+        if start:
+            ws.row_breaks.append(Break(id=r - 1))
+        part = collection[start:start + _PER_COLLECTION]
+        _row(ws, r, 12.0)
         r += 1
-        _row(ws, r, 15, [(1, i, {"h": "center"}), (2, label, {}), (6, f"={ref}", {"h": "center", "money": True})])
+        _row(ws, r, _LINE, [(2, "COLLECTION", {"bold": True, "underline": True})])
         r += 1
-    used = 12 + _LINE + len(collection) * (_LINE + 15)
-    _row(ws, r, max(9.0, min(_BODY - used - 9, 400.0)))
-    r += 1
+        first = first or r
+        for i, (label, ref) in enumerate(part, start + 1):
+            _row(ws, r, _LINE)
+            r += 1
+            _row(ws, r, 15, [(1, i, {"h": "center"}), (2, label, {}),
+                             (6, f"={ref}", {"h": "center", "money": True})])
+            r += 1
+        used = 12 + _LINE + len(part) * (_LINE + 15)
+        _row(ws, r, max(9.0, min(body - used - 9, _MAX_ROW)))
+        r += 1
     _total_row(ws, r, f"TOTAL BILL {letter} CARRIED FORWARD TO SUMMARY OF PRICE", f"=SUM(F{first}:F{r - 1})", 30, "center")
     _finish(ws, r)
     return f"F{r}"

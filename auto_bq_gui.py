@@ -18,7 +18,7 @@ try:
 except ImportError:
     TkinterDnD = None
 
-APP_VERSION = "3.1.0"
+APP_VERSION = "3.1.1"
 GITHUB_REPO = "tuahwa1990-cpu/AutoBQ-Generator"
 EXE_ASSET = "AutoBQ_Generator.exe"
 FONT = "Segoe UI"

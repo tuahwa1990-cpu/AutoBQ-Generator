@@ -39,6 +39,9 @@ jobs:
         shell: pwsh
         run: python uji_kemaskini.py dist\AutoBQ_Generator.exe
 
+      - name: Uji susun atur cetakan A4
+        run: python uji_cetak.py
+
       - name: Build installer
         shell: pwsh
         run: |

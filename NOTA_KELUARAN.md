@@ -1,10 +1,6 @@
-## Apa baharu dalam v3.0.0
-- Baca semua muka surat PDF dan banyak PDF serentak (juga seret-lepas)
-- Harga yang disimpan kini digunakan semula pada pelan lain
-- Paparan baharu, tema cerah/gelap, teks tajam pada laptop, pintasan papan kekunci
-- Simpan/buka projek (.abq), undo/redo, carian item
-- Import/eksport pangkalan harga (Excel/JSON)
-- Beberapa Bill, helaian Summary, contingency dan SST, eksport PDF
-- Pemasang Windows dengan pintasan Desktop
+## Apa baharu dalam v3.0.1
+- Membaiki proses hidup semula selepas kemaskini (ralat "Failed to load Python DLL")
 
-**Pasang:** muat turun `AutoBQ_Setup_3.0.0.zip`, ekstrak, jalankan setup. `AutoBQ_Generator.exe` ialah versi tanpa pemasangan.
+**Masih guna v2.2.0?** Jika ralat itu keluar sekali selepas kemaskini, tekan OK dan buka semula aplikasi.
+
+**Pasang:** muat turun `AutoBQ_Setup_3.0.1.zip`, ekstrak, jalankan setup. `AutoBQ_Generator.exe` ialah versi tanpa pemasangan.

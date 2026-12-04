@@ -35,6 +35,10 @@ jobs:
       - name: Build AutoBQ_Generator.exe
         run: pyinstaller --noconsole --onefile --clean --name "AutoBQ_Generator" --icon autobq.ico --add-data "autobq.ico;." --collect-all tkinterdnd2 --collect-all reportlab auto_bq_gui.py
 
+      - name: Uji ganti dan hidup semula exe
+        shell: pwsh
+        run: python uji_kemaskini.py dist\AutoBQ_Generator.exe
+
       - name: Build installer
         shell: pwsh
         run: |

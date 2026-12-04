@@ -785,3 +785,24 @@ def version_tuple(v):
 
 def is_newer(latest, current):
     return version_tuple(latest) > version_tuple(current)
+
+
+# ---------------------------------------------------------------- Kemaskini
+def update_script(current, new):
+    """Skrip .bat: tunggu app lama tutup, ganti exe, hidupkan semula dalam persekitaran bersih."""
+    return "\n".join([
+        "@echo off",
+        "set PYINSTALLER_RESET_ENVIRONMENT=1",
+        "set _MEIPASS2=",
+        "set tries=0",
+        ":ulang",
+        "ping -n 2 127.0.0.1 > nul",
+        f'move /y "{new}" "{current}" > nul 2>&1',
+        "if not errorlevel 1 goto mula",
+        "set /a tries+=1",
+        "if %tries% lss 60 goto ulang",
+        ":mula",
+        f'start "" "{current}"',
+        'del "%~f0"',
+        "",
+    ])

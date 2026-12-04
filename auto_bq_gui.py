@@ -18,7 +18,7 @@ try:
 except ImportError:
     TkinterDnD = None
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"
 GITHUB_REPO = "tuahwa1990-cpu/AutoBQ-Generator"
 EXE_ASSET = "AutoBQ_Generator.exe"
 FONT = "Segoe UI"
@@ -759,12 +759,7 @@ class AutoBQApp:
             raise OSError("Muat turun tidak lengkap.")
         bat = os.path.join(core.get_app_dir(), "update_autobq.bat")
         with open(bat, "w", encoding="mbcs") as f:
-            f.write('@echo off\n'
-                    f'taskkill /F /IM "{os.path.basename(current)}" /T > nul 2>&1\n'
-                    'timeout /t 2 /nobreak > nul\n'
-                    f'move /y "{new}" "{current}"\n'
-                    f'start "" "{current}"\n'
-                    'del "%~f0"\n')
+            f.write(core.update_script(current, new))
         # Proses baharu mesti mengekstrak fail PyInstaller sendiri.
         env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
         subprocess.Popen(["cmd", "/c", bat], creationflags=0x08000000, env=env)

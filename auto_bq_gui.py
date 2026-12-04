@@ -10,7 +10,7 @@ from pypdf import PdfReader
 import openpyxl
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 GITHUB_REPO = "tuahwa1990-cpu/AutoBQ-Generator"
 
 
@@ -22,42 +22,180 @@ def get_app_dir():
 
 RATES_FILE = os.path.join(get_app_dir(), "rates_db.json")
 
-DEFAULT_RATES = {
-    "TRAFFIC LIGHT CONTROLLER CABINET": 18500.00,
-    "TNB KIOSK": 3200.00,
-    "AI PANEL": 8500.00,
-    "SIGNAL ASPECT 3X300MM (TYPE 1A)": 1450.00,
-    "SIGNAL ASPECT 3X300MM (TYPE 1B)": 1450.00,
-    "SIGNAL ASPECT 3X300MM (TYPE 1C)": 1450.00,
-    "SIGNAL ASPECT 3X300MM (TYPE 1D)": 1450.00,
-    "SIGNAL ASPECT 6X300MM (TYPE 2A)": 2650.00,
-    "SIGNAL ASPECT 6X300MM (TYPE 2B)": 2650.00,
-    "SIGNAL ASPECT 6X300MM (TYPE 2C)": 2650.00,
-    "VERTICAL POLE 3.5M": 950.00,
-    "OVERHEAD POLE 6.5M": 4800.00,
-    "EXTENDED POLE 6M": 2800.00,
-    "CABLE PIT": 450.00,
-    "Ø100 G.I. PIPE CLASS B": 85.00,
-    "Ø100 H.D.P.E PIPE CLASS B": 38.00,
-    "RADAR FUSION": 6200.00,
-    "COUNDOWN 800MM": 1950.00,
-    "COUNTDOWN 800MM": 1950.00,
-    "PTZ CAMERA": 3800.00,
-    "SABER LIGHTS": 650.00,
-    "LOOP DETECTOR": 1200.00,
+DEFAULT_SPECS = {
+    "TRAFFIC LIGHT CONTROLLER CABINET": {
+        "section": "TRAFFIC LIGHT CONTROLLER & ACCESSORIES",
+        "subhead": "Traffic light Controller",
+        "unit": "No.",
+        "rate": "=21600+1300+1500+4500",
+        "desc": (
+            "Supply, deliver and install microprocessor-based fully vehicle-actuated traffic signal controller "
+            "c/w modular construction, manual control panel, vehicle detector interface, multiplan, semi and "
+            "full vehicle-actuated (VA), fixed-time and amber flashing modes, real-time clock, USB/Bluetooth "
+            "programming interface, fault and event logging, remote monitoring, Greenwave linking capability, "
+            "weatherproof cabinet, concrete plinth, earthing, surge protection and testing & commissioning "
+            "in accordance with drawings and specifications."
+        ),
+    },
+    "TNB KIOSK": {
+        "section": "TRAFFIC LIGHT CONTROLLER & ACCESSORIES",
+        "subhead": "Power Supply / TNB Kiosk",
+        "unit": "No.",
+        "rate": 3200.00,
+        "desc": (
+            "Supply, deliver, install and commission weatherproof TNB meter/feeder kiosk c/w incoming isolator, "
+            "protection switchgear, concrete plinth, earthing and all necessary accessories in accordance with "
+            "drawings and specifications."
+        ),
+    },
+    "AI PANEL": {
+        "section": "TRAFFIC LIGHT CONTROLLER & ACCESSORIES",
+        "subhead": "AI Traffic Processing Panel",
+        "unit": "No.",
+        "rate": 8500.00,
+        "desc": (
+            "Supply, deliver, install, configure and commission AI traffic processing panel c/w industrial "
+            "enclosure, power supply, network switch, surge protection and full integration with traffic signal "
+            "system in accordance with drawings and specifications."
+        ),
+    },
+    "SIGNAL ASPECT": {
+        "section": "SIGNAL ASPECT",
+        "subhead": "300mm LED Traffic Signal Aspect",
+        "unit": "Nos",
+        "rate": 1450.00,
+        "desc": (
+            "Supply, deliver and install 300mm vertical traffic signal heads of Hi-Flux LED type c/w minimum "
+            "IP65 protection, UV-resistant lenses, glare and sun phantom reduction, integral fuse and transient "
+            "surge protection, sun visors, mounting brackets and warranty in accordance with drawings and specifications."
+        ),
+    },
+    "VERTICAL POLE": {
+        "section": "SIGNAL POST",
+        "subhead": "Vertical Straight Signal Pole",
+        "unit": "Nos",
+        "rate": 950.00,
+        "desc": (
+            "Supply, deliver and install hot-dip galvanised steel vertical straight traffic signal pole of "
+            "flange-mounted type c/w gusset plates, hinged service door with locking facilities, cable "
+            "termination facilities, weatherproof top cap, anchor bolts, reinforced concrete footing, excavation, "
+            "backfilling, bolting and earthing connections in accordance with drawings and specifications."
+        ),
+    },
+    "OVERHEAD POLE": {
+        "section": "SIGNAL POST",
+        "subhead": "Overhead Cantilever Signal Pole",
+        "unit": "Nos",
+        "rate": 4800.00,
+        "desc": (
+            "Supply, deliver and install hot-dip galvanised steel traffic signal overhead pole of flange-mounted "
+            "type c/w gusset plates, outreach arm, hinged service doors with locking facilities, cable termination "
+            "facilities, anchor bolts, reinforced concrete footing, excavation, backfilling and earthing in "
+            "accordance with drawings and specifications."
+        ),
+    },
+    "EXTENDED POLE": {
+        "section": "SIGNAL POST",
+        "subhead": "Extended Signal Pole",
+        "unit": "Nos",
+        "rate": 2800.00,
+        "desc": (
+            "Supply, deliver and install hot-dip galvanised steel extended traffic signal pole c/w mounting "
+            "accessories, service door, anchor bolts, reinforced concrete footing, excavation, backfilling and "
+            "earthing in accordance with drawings and specifications."
+        ),
+    },
+    "CABLE PIT": {
+        "section": "DUCTING AND UNDERGROUND CABLING",
+        "subhead": "Cable Entry Precast Manhole / Pit",
+        "unit": "Nos",
+        "rate": 450.00,
+        "desc": (
+            "Supply, deliver and install cable entry precast manhole / pit complete with sand filling, heavy-duty "
+            "cover, pipe end seals, excavation, bedding, backfilling and surface reinstatement in accordance "
+            "with drawings and specifications."
+        ),
+    },
+    "PIPE": {
+        "section": "DUCTING AND UNDERGROUND CABLING",
+        "subhead": "Underground Ducting Pipe",
+        "unit": "Mtr",
+        "rate": 65.00,
+        "desc": (
+            "Supply, deliver and install underground ducting pipe complete with draw wires at road crossings, "
+            "verges, traffic islands and medians including trench excavation, sand bedding, backfilling, "
+            "compaction and surface reinstatement in accordance with drawings and specifications."
+        ),
+    },
+    "RADAR FUSION": {
+        "section": "WIRELESS VEHICLE DETECTOR",
+        "subhead": "Above-Ground Radar Vehicle Detector",
+        "unit": "Nos",
+        "rate": 2800.00,
+        "desc": (
+            "Supply, deliver, install, calibrate and commission above-ground radar vehicle detector c/w mounting "
+            "bracket, power/data cabling, configuration and system integration in accordance with drawings and "
+            "specifications."
+        ),
+    },
+    "COUNTDOWN": {
+        "section": "DIGITAL VEHICLE COUNTDOWN",
+        "subhead": "Wireless Digital Vehicle Countdown",
+        "unit": "Nos",
+        "rate": 5500.00,
+        "desc": (
+            "Supply, deliver and install digital vehicle countdown display unit c/w weatherproof enclosure, "
+            "controller data interface, power/communication cabling and testing & commissioning in accordance "
+            "with drawings and specifications."
+        ),
+    },
+    "PTZ CAMERA": {
+        "section": "WIRELESS VEHICLE DETECTOR",
+        "subhead": "PTZ Traffic Surveillance Camera",
+        "unit": "Nos",
+        "rate": 3800.00,
+        "desc": (
+            "Supply, deliver, install, configure and commission PTZ camera c/w mounting bracket, power/network "
+            "interface and testing & commissioning in accordance with drawings and specifications."
+        ),
+    },
+    "SABER LIGHTS": {
+        "section": "SIGNAL ASPECT",
+        "subhead": "Saber / Safety Signal Light",
+        "unit": "Nos",
+        "rate": 650.00,
+        "desc": (
+            "Supply, deliver and install traffic safety / saber light c/w mounting bracket, cable termination "
+            "and testing & commissioning in accordance with drawings and specifications."
+        ),
+    },
+    "LOOP DETECTOR": {
+        "section": "WIRELESS VEHICLE DETECTOR",
+        "subhead": "Inductive Loop Vehicle Detector",
+        "unit": "Nos",
+        "rate": 1200.00,
+        "desc": (
+            "Supply, deliver and install inductive loop detector c/w road slot cutting, loop wire, sealant, "
+            "feeder cable and controller interface in accordance with drawings and specifications."
+        ),
+    },
 }
 
 
 def load_rates():
+    base_rates = {k: v["rate"] for k, v in DEFAULT_SPECS.items()}
     if not os.path.exists(RATES_FILE):
-        save_rates(DEFAULT_RATES)
-        return dict(DEFAULT_RATES)
+        save_rates(base_rates)
+        return base_rates
     try:
         with open(RATES_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-            return {k.upper(): float(v) for k, v in data.items()}
+            merged = dict(base_rates)
+            for k, v in data.items():
+                merged[k.upper()] = v
+            return merged
     except Exception:
-        return dict(DEFAULT_RATES)
+        return base_rates
 
 
 def save_rates(rates_dict):
@@ -68,14 +206,46 @@ def save_rates(rates_dict):
         pass
 
 
-def lookup_auto_rate(desc, rates_dict):
-    desc_up = desc.upper().strip()
-    if desc_up in rates_dict:
-        return rates_dict[desc_up]
-    for key, val in rates_dict.items():
-        if key in desc_up or desc_up in key:
-            return val
-    return 0.0
+def eval_rate_number(rate_val):
+    if isinstance(rate_val, (int, float)):
+        return float(rate_val)
+    s = str(rate_val).strip()
+    if s.startswith("="):
+        expr = s[1:]
+        if re.fullmatch(r"[0-9+\-*/().\s]+", expr):
+            try:
+                return float(eval(expr, {"__builtins__": None}, {}))
+            except Exception:
+                return 0.0
+    try:
+        return float(s)
+    except Exception:
+        return 0.0
+
+
+def match_spec_and_rate(raw_desc, rates_dict, auto_price=True):
+    up = raw_desc.upper().strip()
+    matched_key = None
+    for k in DEFAULT_SPECS:
+        if k in up:
+            matched_key = k
+            break
+
+    if matched_key:
+        spec = dict(DEFAULT_SPECS[matched_key])
+        rate_val = rates_dict.get(up, rates_dict.get(matched_key, spec["rate"])) if auto_price else 0.0
+        spec["rate"] = rate_val
+        spec["subhead"] = f"{spec['subhead']} — {up}"
+        return spec
+
+    rate_val = rates_dict.get(up, 0.0) if auto_price else 0.0
+    return {
+        "section": "OTHER ITEM",
+        "subhead": up,
+        "unit": "Nos",
+        "rate": rate_val,
+        "desc": f"Supply, deliver, install, testing and commissioning of {up} in accordance with drawings and specifications.",
+    }
 
 
 def clean_cad_text(text):
@@ -124,8 +294,15 @@ def extract_from_cad_pdf(pdf_path, rates_dict, auto_price=True):
         if best_spec:
             size_str, qty_val = best_spec
             label = f"SIGNAL ASPECT {size_str.upper()} ({t['text'].upper()})".replace("  ", " ")
-            rate_val = lookup_auto_rate(label, rates_dict) if auto_price else 0.0
-            aspect_items.append({"description": label, "unit": "Nos", "qty": qty_val, "rate": rate_val})
+            sp = match_spec_and_rate(label, rates_dict, auto_price)
+            aspect_items.append({
+                "section": sp["section"],
+                "subhead": sp["subhead"],
+                "description": sp["desc"],
+                "unit": sp["unit"],
+                "qty": qty_val,
+                "rate": sp["rate"],
+            })
 
     details_hdr = None
     qty_hdr = None
@@ -180,9 +357,15 @@ def extract_from_cad_pdf(pdf_path, rates_dict, auto_price=True):
                     num_match = re.search(r"\d+(?:\.\d+)?", q_str)
                     qty_val = int(float(num_match.group(0))) if num_match else 0
 
-                unit = "Mtr" if ("PIPE" in desc_up or "DUCT" in desc_up or ("CABLE" in desc_up and "PIT" not in desc_up)) else "Nos"
-                rate_val = lookup_auto_rate(desc_up, rates_dict) if auto_price else 0.0
-                final_items.append({"description": desc_up, "unit": unit, "qty": qty_val, "rate": rate_val})
+                sp = match_spec_and_rate(desc_up, rates_dict, auto_price)
+                final_items.append({
+                    "section": sp["section"],
+                    "subhead": sp["subhead"],
+                    "description": sp["desc"],
+                    "unit": sp["unit"],
+                    "qty": qty_val,
+                    "rate": sp["rate"],
+                })
 
     return final_items
 
@@ -190,80 +373,180 @@ def extract_from_cad_pdf(pdf_path, rates_dict, auto_price=True):
 def build_bq_excel(project_name, items, output_filename):
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = "BILL OF QUANTITIES"
+    ws.title = "B-TRAFFIC LIGHT"
 
-    font_title = Font(name="Arial", size=12, bold=True)
-    font_header = Font(name="Arial", size=10, bold=True, color="FFFFFF")
-    font_bold = Font(name="Arial", size=10, bold=True)
-    font_regular = Font(name="Arial", size=10)
+    font_project = Font(name="Calibri", size=12, bold=True)
+    font_bill = Font(name="Calibri", size=11, bold=True)
+    font_header = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
+    font_section = Font(name="Calibri", size=10, bold=True)
+    font_subhead = Font(name="Calibri", size=10, bold=True, italic=True)
+    font_regular = Font(name="Calibri", size=10)
+    font_note = Font(name="Calibri", size=9)
 
     fill_header = PatternFill(start_color="1F4E78", end_color="1F4E78", fill_type="solid")
-    fill_sub = PatternFill(start_color="D9E1F2", end_color="D9E1F2", fill_type="solid")
-    thin_side = Side(style="thin", color="000000")
+    fill_section = PatternFill(start_color="D9E1F2", end_color="D9E1F2", fill_type="solid")
+    fill_collection = PatternFill(start_color="E9EDF4", end_color="E9EDF4", fill_type="solid")
+    fill_total = PatternFill(start_color="D9E1F2", end_color="D9E1F2", fill_type="solid")
+
+    thin_side = Side(style="thin", color="808080")
     border_all = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
 
     ws.merge_cells("A1:F1")
-    ws["A1"] = f"BILL OF QUANTITIES - PROJEK: {project_name.upper()}"
-    ws["A1"].font = font_title
-    ws["A1"].alignment = Alignment(horizontal="left", vertical="center")
+    ws["A1"] = f"PROPOSED TRAFFIC LIGHT SYSTEM WORKS - {project_name.upper()}"
+    ws["A1"].font = font_project
+    ws["A1"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
     ws.row_dimensions[1].height = 28
 
-    headers = ["ITEM", "DESCRIPTION", "UNIT", "QTY", "RATE (RM)", "AMOUNT (RM)"]
-    ws.row_dimensions[3].height = 24
+    ws["B3"] = "BILL B - TRAFFIC LIGHT SYSTEM"
+    ws["B3"].font = font_bill
+
+    headers = ["ITEM", "DESCRIPTION", "UNIT", "QTY", "RATE\n(RM)", "AMOUNT\n(RM)"]
+    ws.row_dimensions[5].height = 26
     for col_idx, text in enumerate(headers, start=1):
-        cell = ws.cell(row=3, column=col_idx, value=text)
+        cell = ws.cell(row=5, column=col_idx, value=text)
         cell.font = font_header
         cell.fill = fill_header
-        cell.alignment = Alignment(horizontal="center", vertical="center")
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cell.border = border_all
 
-    ws.cell(row=4, column=2, value="SUPPLY, DELIVER, INSTALL, TESTING & COMMISSIONING OF SYSTEM").font = font_bold
-    for c in range(1, 7):
-        ws.cell(row=4, column=c).fill = fill_sub
-        ws.cell(row=4, column=c).border = border_all
+    note_lines = [
+        ("NOTE", True, 18),
+        ("The price of each item in this bill shall include testing and commissioning in accordance with details in Specification, Drawings and to comply with latest local authority requirements.", False, 28),
+        ("1) To supply, deliver and complete installation in accordance with details in specification, drawing and latest authority requirements.", False, 24),
+        ("2) To carry out testing and commissioning of the entire Traffic Light System by competent personnel from the system manufacturer in the presence of the Superintending Officer's (S.O.) representatives, inclusive of warranty certificate issuance.", False, 32),
+        ("3) To prepare, compile, and submit all necessary documentation—including technical catalogues, Shop Drawings, As-Built Drawings, Operation & Maintenance (O&M) Manuals, testing & commissioning reports, and warranty certificates upon handing over.", False, 34),
+    ]
 
-    current_row = 5
+    r = 7
+    for txt, is_bold, rh in note_lines:
+        c = ws.cell(row=r, column=2, value=txt)
+        c.font = font_section if is_bold else font_note
+        c.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        ws.row_dimensions[r].height = rh
+        r += 1
+
+    grouped = {}
+    for it in items:
+        sec = it.get("section") or "OTHER ITEM"
+        grouped.setdefault(sec, []).append(it)
+
     alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    item_counter = 0
+    collection_entries = []
 
-    for idx, item in enumerate(items):
-        item_code = alphabet[idx % 26] if idx < 26 else f"A{idx-25}"
-        ws.row_dimensions[current_row].height = 22
+    for sec_name, sec_items in grouped.items():
+        r += 1
+        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
+        c_sec = ws.cell(row=r, column=2, value=sec_name)
+        c_sec.font = font_section
+        c_sec.alignment = Alignment(horizontal="left", vertical="center")
+        for c in range(1, 7):
+            ws.cell(row=r, column=c).fill = fill_section
+            ws.cell(row=r, column=c).border = border_all
+        ws.row_dimensions[r].height = 22
+        r += 1
 
-        c1 = ws.cell(row=current_row, column=1, value=item_code)
-        c2 = ws.cell(row=current_row, column=2, value=item["description"])
-        c3 = ws.cell(row=current_row, column=3, value=item["unit"])
-        c4 = ws.cell(row=current_row, column=4, value=item["qty"])
-        c5 = ws.cell(row=current_row, column=5, value=item["rate"])
-        c6 = ws.cell(row=current_row, column=6, value=f"=D{current_row}*E{current_row}")
+        sec_amount_refs = []
+        for it in sec_items:
+            sub_lbl = it.get("subhead") or it["description"]
+            c_sub = ws.cell(row=r, column=2, value=sub_lbl)
+            c_sub.font = font_subhead
+            c_sub.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            ws.row_dimensions[r].height = 20
+            r += 1
 
-        c1.alignment = Alignment(horizontal="center", vertical="center")
-        c2.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
-        c3.alignment = Alignment(horizontal="center", vertical="center")
-        c4.alignment = Alignment(horizontal="center", vertical="center")
-        c5.alignment = Alignment(horizontal="right", vertical="center")
-        c6.alignment = Alignment(horizontal="right", vertical="center")
+            code = alphabet[item_counter % 26] if item_counter < 26 else f"A{item_counter - 25}"
+            item_counter += 1
 
-        c5.number_format = "#,##0.00"
-        c6.number_format = "#,##0.00"
+            c1 = ws.cell(row=r, column=1, value=code)
+            c2 = ws.cell(row=r, column=2, value=it["description"])
+            c3 = ws.cell(row=r, column=3, value=it["unit"])
+            c4 = ws.cell(row=r, column=4, value=it["qty"])
+            c5 = ws.cell(row=r, column=5, value=it["rate"])
+            c6 = ws.cell(row=r, column=6, value=f"=E{r}*$D{r}")
 
-        for c in (c1, c2, c3, c4, c5, c6):
+            c1.alignment = Alignment(horizontal="center", vertical="top")
+            c2.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
+            c3.alignment = Alignment(horizontal="center", vertical="top")
+            c4.alignment = Alignment(horizontal="center", vertical="top")
+            c5.alignment = Alignment(horizontal="right", vertical="top")
+            c6.alignment = Alignment(horizontal="right", vertical="top")
+
+            c5.number_format = "#,##0.00"
+            c6.number_format = "#,##0.00"
+
+            for c in (c1, c2, c3, c4, c5, c6):
+                c.font = font_regular
+                c.border = border_all
+
+            est_lines = max(3, len(it["description"]) // 56 + 2)
+            ws.row_dimensions[r].height = est_lines * 14.5
+            sec_amount_refs.append(f"F{r}")
+            r += 1
+
+        r += 1
+        col_label = f"TO COLLECTION - {sec_name}"
+        c_col_lbl = ws.cell(row=r, column=2, value=col_label)
+        c_col_lbl.font = font_section
+        c_col_lbl.alignment = Alignment(horizontal="right", vertical="center")
+        c_col_amt = ws.cell(row=r, column=6, value=f"=SUM({sec_amount_refs[0]}:{sec_amount_refs[-1]})")
+        c_col_amt.font = font_section
+        c_col_amt.number_format = "#,##0.00"
+        c_col_amt.alignment = Alignment(horizontal="right", vertical="center")
+        for c in range(1, 7):
+            ws.cell(row=r, column=c).fill = fill_collection
+            ws.cell(row=r, column=c).border = border_all
+        ws.row_dimensions[r].height = 22
+        collection_entries.append((col_label, f"F{r}"))
+        r += 1
+
+    r += 1
+    ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
+    c_coll_hdr = ws.cell(row=r, column=2, value="COLLECTION")
+    c_coll_hdr.font = font_bill
+    c_coll_hdr.alignment = Alignment(horizontal="left", vertical="center")
+    for c in range(1, 7):
+        ws.cell(row=r, column=c).fill = fill_section
+        ws.cell(row=r, column=c).border = border_all
+    ws.row_dimensions[r].height = 24
+    r += 1
+
+    coll_sum_refs = []
+    for idx, (col_lbl, ref_cell) in enumerate(collection_entries, start=1):
+        c_no = ws.cell(row=r, column=1, value=idx)
+        c_lbl = ws.cell(row=r, column=2, value=col_lbl)
+        c_val = ws.cell(row=r, column=6, value=f"={ref_cell}")
+
+        c_no.alignment = Alignment(horizontal="center", vertical="center")
+        c_lbl.alignment = Alignment(horizontal="left", vertical="center")
+        c_val.alignment = Alignment(horizontal="right", vertical="center")
+        c_val.number_format = "#,##0.00"
+
+        for c in (c_no, c_lbl, c_val):
             c.font = font_regular
-            c.border = border_all
+        for c in range(1, 7):
+            ws.cell(row=r, column=c).border = border_all
+        ws.row_dimensions[r].height = 20
+        coll_sum_refs.append(f"F{r}")
+        r += 1
 
-        current_row += 1
+    r += 1
+    c_tot_lbl = ws.cell(row=r, column=2, value="TOTAL BILL B CARRIED FORWARD TO SUMMARY OF PRICE (RM)")
+    c_tot_lbl.font = font_bill
+    c_tot_lbl.alignment = Alignment(horizontal="left", vertical="center")
 
-    total_row = current_row + 1
-    ws.row_dimensions[total_row].height = 25
-    ws.cell(row=total_row, column=2, value="TOTAL AMOUNT CARRIED TO SUMMARY (RM)").font = font_bold
-    ws.cell(row=total_row, column=6, value=f"=SUM(F5:F{current_row-1})").font = font_bold
-    ws.cell(row=total_row, column=6).number_format = "#,##0.00"
-    ws.cell(row=total_row, column=6).alignment = Alignment(horizontal="right", vertical="center")
+    c_tot_val = ws.cell(row=r, column=6, value=f"=SUM({coll_sum_refs[0]}:{coll_sum_refs[-1]})" if coll_sum_refs else 0)
+    c_tot_val.font = font_bill
+    c_tot_val.number_format = "#,##0.00"
+    c_tot_val.alignment = Alignment(horizontal="right", vertical="center")
 
     for c in range(1, 7):
-        ws.cell(row=total_row, column=c).border = border_all
-        ws.cell(row=total_row, column=c).fill = fill_sub
+        ws.cell(row=r, column=c).fill = fill_total
+        ws.cell(row=r, column=c).border = border_all
+    ws.row_dimensions[r].height = 26
 
-    for col_letter, width in {"A": 8, "B": 52, "C": 10, "D": 10, "E": 15, "F": 18}.items():
+    col_widths = {"A": 10, "B": 68, "C": 10, "D": 10, "E": 18, "F": 18}
+    for col_letter, width in col_widths.items():
         ws.column_dimensions[col_letter].width = width
 
     wb.save(output_filename)
@@ -272,8 +555,8 @@ def build_bq_excel(project_name, items, output_filename):
 class AutoBQApp:
     def __init__(self, root):
         self.root = root
-        self.root.title(f"Auto BQ Generator v{APP_VERSION} - Drawing (PDF) ke Excel")
-        self.root.geometry("950x650")
+        self.root.title(f"Auto BQ Generator v{APP_VERSION} - Drawing (PDF) ke BQ Excel")
+        self.root.geometry("980x660")
         self.root.configure(bg="#1e1e2e")
 
         self.pdf_path = tk.StringVar()
@@ -296,7 +579,7 @@ class AutoBQApp:
 
         tk.Label(
             header_bar,
-            text=f"AUTO BQ GENERATOR v{APP_VERSION} (AUTOCAD PDF KE EXCEL)",
+            text=f"AUTO BQ GENERATOR v{APP_VERSION} (FORMAT BQ LENGKAP)",
             font=("Segoe UI", 13, "bold"),
             bg="#1e1e2e",
             fg="#89b4fa"
@@ -328,11 +611,11 @@ class AutoBQApp:
         top_frame.pack(fill="x", padx=20, pady=5)
 
         tk.Label(top_frame, text="Fail Drawing (PDF):", bg="#1e1e2e", fg="white", width=18, anchor="w").grid(row=0, column=0, pady=4)
-        tk.Entry(top_frame, textvariable=self.pdf_path, width=62).grid(row=0, column=1, padx=5)
+        tk.Entry(top_frame, textvariable=self.pdf_path, width=64).grid(row=0, column=1, padx=5)
         tk.Button(top_frame, text="Pilih PDF", command=self.load_pdf, bg="#89b4fa", fg="#11111b", font=("Segoe UI", 9, "bold"), padx=12).grid(row=0, column=2)
 
         tk.Label(top_frame, text="Nama Projek (Tajuk BQ):", bg="#1e1e2e", fg="white", width=18, anchor="w").grid(row=1, column=0, pady=4)
-        tk.Entry(top_frame, textvariable=self.project_name, width=62).grid(row=1, column=1, padx=5)
+        tk.Entry(top_frame, textvariable=self.project_name, width=64).grid(row=1, column=1, padx=5)
 
         mode_frame = tk.Frame(self.root, bg="#1e1e2e")
         mode_frame.pack(fill="x", padx=20, pady=(2, 6))
@@ -350,21 +633,23 @@ class AutoBQApp:
             font=("Segoe UI", 9, "bold")
         ).pack(side="left")
 
-        cols = ("no", "desc", "unit", "qty", "rate", "amount")
+        cols = ("no", "section", "subhead", "unit", "qty", "rate", "amount")
         self.tree = ttk.Treeview(self.root, columns=cols, show="headings", height=14)
         self.tree.heading("no", text="No")
-        self.tree.heading("desc", text="Deskripsi Item (Legend / Aspect)")
+        self.tree.heading("section", text="Kategori BQ")
+        self.tree.heading("subhead", text="Item / Sub-Tajuk")
         self.tree.heading("unit", text="Unit")
         self.tree.heading("qty", text="QTY")
         self.tree.heading("rate", text="Rate (RM)")
         self.tree.heading("amount", text="Amount (RM)")
 
-        self.tree.column("no", width=45, anchor="center")
-        self.tree.column("desc", width=410)
-        self.tree.column("unit", width=65, anchor="center")
-        self.tree.column("qty", width=70, anchor="center")
-        self.tree.column("rate", width=110, anchor="e")
-        self.tree.column("amount", width=130, anchor="e")
+        self.tree.column("no", width=40, anchor="center")
+        self.tree.column("section", width=210)
+        self.tree.column("subhead", width=340)
+        self.tree.column("unit", width=60, anchor="center")
+        self.tree.column("qty", width=65, anchor="center")
+        self.tree.column("rate", width=115, anchor="e")
+        self.tree.column("amount", width=125, anchor="e")
         self.tree.pack(fill="both", expand=True, padx=20, pady=6)
         self.tree.bind("<Double-1>", self.edit_item_popup)
 
@@ -373,7 +658,7 @@ class AutoBQApp:
 
         tk.Label(
             summary_bar,
-            text="* Klik dua kali pada mana-mana baris untuk ubah QTY, Unit, atau Rate (RM) secara manual",
+            text="* Klik dua kali pada mana-mana baris untuk ubah QTY, Unit, Rate (RM) atau Spesifikasi",
             bg="#1e1e2e",
             fg="#bac2de",
             font=("Segoe UI", 9, "italic")
@@ -398,7 +683,11 @@ class AutoBQApp:
             return
         use_auto = self.auto_price_var.get()
         for it in self.items:
-            it["rate"] = lookup_auto_rate(it["description"], self.rates_db) if use_auto else 0.0
+            if use_auto:
+                sp = match_spec_and_rate(it.get("subhead", it["description"]), self.rates_db, True)
+                it["rate"] = sp["rate"]
+            else:
+                it["rate"] = 0.0
         self.refresh_table()
 
     def load_pdf(self):
@@ -420,11 +709,20 @@ class AutoBQApp:
             self.tree.delete(r)
         grand_total = 0.0
         for idx, it in enumerate(self.items):
-            amt = float(it["qty"]) * float(it["rate"])
+            r_num = eval_rate_number(it["rate"])
+            amt = float(it["qty"]) * r_num
             grand_total += amt
             self.tree.insert(
                 "", "end", iid=str(idx),
-                values=(idx + 1, it["description"], it["unit"], it["qty"], f"{it['rate']:,.2f}", f"{amt:,.2f}")
+                values=(
+                    idx + 1,
+                    it.get("section", "OTHER ITEM"),
+                    it.get("subhead", it["description"]),
+                    it["unit"],
+                    it["qty"],
+                    str(it["rate"]),
+                    f"{amt:,.2f}"
+                )
             )
         self.total_var.set(f"Anggaran Jumlah Keseluruhan: RM {grand_total:,.2f}")
 
@@ -437,52 +735,65 @@ class AutoBQApp:
 
         popup = tk.Toplevel(self.root)
         popup.title("Sunting Item & Harga BQ")
-        popup.geometry("410x245")
+        popup.geometry("460x290")
 
-        tk.Label(popup, text="Deskripsi:").grid(row=0, column=0, padx=10, pady=6, sticky="w")
-        e_desc = tk.Entry(popup, width=36)
-        e_desc.insert(0, item["description"])
-        e_desc.grid(row=0, column=1, padx=10, pady=6)
+        tk.Label(popup, text="Kategori:").grid(row=0, column=0, padx=10, pady=5, sticky="w")
+        e_sec = tk.Entry(popup, width=38)
+        e_sec.insert(0, item.get("section", "OTHER ITEM"))
+        e_sec.grid(row=0, column=1, padx=10, pady=5)
 
-        tk.Label(popup, text="Unit:").grid(row=1, column=0, padx=10, pady=6, sticky="w")
+        tk.Label(popup, text="Sub-Tajuk:").grid(row=1, column=0, padx=10, pady=5, sticky="w")
+        e_sub = tk.Entry(popup, width=38)
+        e_sub.insert(0, item.get("subhead", item["description"]))
+        e_sub.grid(row=1, column=1, padx=10, pady=5)
+
+        tk.Label(popup, text="Unit:").grid(row=2, column=0, padx=10, pady=5, sticky="w")
         e_unit = tk.Entry(popup, width=15)
         e_unit.insert(0, item["unit"])
-        e_unit.grid(row=1, column=1, padx=10, pady=6, sticky="w")
+        e_unit.grid(row=2, column=1, padx=10, pady=5, sticky="w")
 
-        tk.Label(popup, text="QTY:").grid(row=2, column=0, padx=10, pady=6, sticky="w")
+        tk.Label(popup, text="QTY:").grid(row=3, column=0, padx=10, pady=5, sticky="w")
         e_qty = tk.Entry(popup, width=15)
         e_qty.insert(0, str(item["qty"]))
-        e_qty.grid(row=2, column=1, padx=10, pady=6, sticky="w")
+        e_qty.grid(row=3, column=1, padx=10, pady=5, sticky="w")
 
-        tk.Label(popup, text="Rate (RM):").grid(row=3, column=0, padx=10, pady=6, sticky="w")
-        e_rate = tk.Entry(popup, width=15)
+        tk.Label(popup, text="Rate (RM):").grid(row=4, column=0, padx=10, pady=5, sticky="w")
+        e_rate = tk.Entry(popup, width=22)
         e_rate.insert(0, str(item["rate"]))
-        e_rate.grid(row=3, column=1, padx=10, pady=6, sticky="w")
+        e_rate.grid(row=4, column=1, padx=10, pady=5, sticky="w")
 
         save_to_db_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(popup, text="Simpan harga ini ke Pangkalan Harga Auto", variable=save_to_db_var).grid(row=4, column=1, sticky="w", padx=10)
+        tk.Checkbutton(popup, text="Simpan harga ini ke Pangkalan Harga Auto", variable=save_to_db_var).grid(row=5, column=1, sticky="w", padx=10)
 
         def save():
             try:
                 q_val = float(e_qty.get())
-                r_val = float(e_rate.get())
-                new_desc = e_desc.get().strip().upper()
-                item["description"] = new_desc
+                raw_r = e_rate.get().strip()
+                r_num = eval_rate_number(raw_r)
+                item["section"] = e_sec.get().strip().upper()
+                item["subhead"] = e_sub.get().strip().upper()
                 item["unit"] = e_unit.get().strip()
                 item["qty"] = int(q_val) if q_val.is_integer() else q_val
-                item["rate"] = r_val
-                if save_to_db_var.get() and r_val > 0:
-                    self.rates_db[new_desc] = r_val
+                item["rate"] = float(raw_r) if not raw_r.startswith("=") else raw_r
+                if save_to_db_var.get() and r_num > 0:
+                    self.rates_db[item["subhead"]] = item["rate"]
                     save_rates(self.rates_db)
                 self.refresh_table()
                 popup.destroy()
             except ValueError:
-                messagebox.showerror("Ralat", "QTY dan Rate mestilah nombor sah.")
+                messagebox.showerror("Ralat", "QTY dan Rate mestilah nilai atau formula sah.")
 
-        tk.Button(popup, text="Simpan", command=save, bg="#89b4fa", font=("Segoe UI", 9, "bold"), padx=14).grid(row=5, column=1, pady=10, sticky="e", padx=10)
+        tk.Button(popup, text="Simpan", command=save, bg="#89b4fa", font=("Segoe UI", 9, "bold"), padx=14).grid(row=6, column=1, pady=10, sticky="e", padx=10)
 
     def add_item_popup(self):
-        self.items.append({"description": "ITEM TAMBAHAN BARU", "unit": "Nos", "qty": 1, "rate": 0.0})
+        self.items.append({
+            "section": "OTHER ITEM",
+            "subhead": "ITEM TAMBAHAN BARU",
+            "description": "Supply, deliver, install, testing and commissioning of additional item in accordance with drawings and specifications.",
+            "unit": "Nos",
+            "qty": 1,
+            "rate": 0.0,
+        })
         self.refresh_table()
         last_id = str(len(self.items) - 1)
         self.tree.selection_set(last_id)
@@ -499,30 +810,30 @@ class AutoBQApp:
     def manage_rates_popup(self):
         win = tk.Toplevel(self.root)
         win.title("Pangkalan Harga Automatik (rates_db.json)")
-        win.geometry("620x430")
+        win.geometry("640x440")
 
         tree_r = ttk.Treeview(win, columns=("desc", "rate"), show="headings", height=14)
         tree_r.heading("desc", text="Nama Item Standard")
-        tree_r.heading("rate", text="Harga Rujukan (RM)")
-        tree_r.column("desc", width=430)
-        tree_r.column("rate", width=130, anchor="e")
+        tree_r.heading("rate", text="Harga / Formula Rujukan (RM)")
+        tree_r.column("desc", width=420)
+        tree_r.column("rate", width=160, anchor="e")
         tree_r.pack(fill="both", expand=True, padx=12, pady=10)
 
         def reload_r():
             for row in tree_r.get_children():
                 tree_r.delete(row)
             for k, v in sorted(self.rates_db.items()):
-                tree_r.insert("", "end", iid=k, values=(k, f"{v:,.2f}"))
+                tree_r.insert("", "end", iid=k, values=(k, str(v)))
 
         reload_r()
 
         frm = tk.Frame(win)
         frm.pack(fill="x", padx=12, pady=8)
         tk.Label(frm, text="Item:").pack(side="left")
-        ent_k = tk.Entry(frm, width=32)
+        ent_k = tk.Entry(frm, width=30)
         ent_k.pack(side="left", padx=4)
         tk.Label(frm, text="RM:").pack(side="left")
-        ent_v = tk.Entry(frm, width=10)
+        ent_v = tk.Entry(frm, width=16)
         ent_v.pack(side="left", padx=4)
 
         def on_select(e):
@@ -537,16 +848,20 @@ class AutoBQApp:
 
         def upsert_rate():
             k = ent_k.get().strip().upper()
-            try:
-                v = float(ent_v.get())
-                if k:
-                    self.rates_db[k] = v
-                    save_rates(self.rates_db)
-                    reload_r()
-                    if self.auto_price_var.get():
-                        self.toggle_pricing_mode()
-            except ValueError:
-                messagebox.showerror("Ralat", "Masukkan harga nombor yang sah.")
+            raw_v = ent_v.get().strip()
+            if not k or not raw_v:
+                return
+            if not raw_v.startswith("="):
+                try:
+                    raw_v = float(raw_v)
+                except ValueError:
+                    messagebox.showerror("Ralat", "Masukkan harga nombor atau formula bermula dengan '='.")
+                    return
+            self.rates_db[k] = raw_v
+            save_rates(self.rates_db)
+            reload_r()
+            if self.auto_price_var.get():
+                self.toggle_pricing_mode()
 
         tk.Button(frm, text="Simpan / Kemaskini", command=upsert_rate, bg="#a6e3a1", font=("Segoe UI", 9, "bold")).pack(side="left", padx=6)
 

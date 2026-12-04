@@ -10,7 +10,7 @@ from pypdf import PdfReader
 import openpyxl
 from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 GITHUB_REPO = "tuahwa1990-cpu/AutoBQ-Generator"
 
 
@@ -221,6 +221,13 @@ def eval_rate_number(rate_val):
         return float(s)
     except Exception:
         return 0.0
+
+
+def format_rate_display(rate_val):
+    if isinstance(rate_val, str) and rate_val.strip().startswith("="):
+        num = eval_rate_number(rate_val)
+        return f"{rate_val} ({num:,.2f})"
+    return f"{eval_rate_number(rate_val):,.2f}"
 
 
 def match_spec_and_rate(raw_desc, rates_dict, auto_price=True):
@@ -556,13 +563,28 @@ class AutoBQApp:
     def __init__(self, root):
         self.root = root
         self.root.title(f"Auto BQ Generator v{APP_VERSION} - Drawing (PDF) ke BQ Excel")
-        self.root.geometry("980x660")
-        self.root.configure(bg="#1e1e2e")
+        self.root.geometry("1120x700")
+        self.root.minsize(960, 600)
+
+        self.bg_main = "#111827"
+        self.bg_card = "#1f2937"
+        self.bg_table = "#182232"
+        self.fg_text = "#f9fafb"
+        self.fg_muted = "#9ca3af"
+        self.accent_blue = "#38bdf8"
+        self.accent_green = "#34d399"
+        self.accent_amber = "#fbbf24"
+        self.accent_purple = "#c084fc"
+        self.accent_red = "#fb7185"
+        self.accent_slate = "#64748b"
+
+        self.root.configure(bg=self.bg_main)
 
         self.pdf_path = tk.StringVar()
         self.project_name = tk.StringVar()
+        self.status_var = tk.StringVar(value="Sedia — Pilih fail pelan AutoCAD (.pdf) untuk bermula.")
         self.auto_price_var = tk.BooleanVar(value=True)
-        self.total_var = tk.StringVar(value="Anggaran Jumlah Keseluruhan: RM 0.00")
+        self.total_var = tk.StringVar(value="Jumlah Keseluruhan: RM 0.00")
         self.rates_db = load_rates()
         self.items = []
 
@@ -571,70 +593,126 @@ class AutoBQApp:
     def setup_ui(self):
         style = ttk.Style()
         style.theme_use("clam")
-        style.configure("Treeview", background="#2b2b3c", foreground="white", fieldbackground="#2b2b3c", rowheight=26)
-        style.configure("Treeview.Heading", background="#3b3b52", foreground="white", font=("Segoe UI", 10, "bold"))
 
-        header_bar = tk.Frame(self.root, bg="#1e1e2e")
-        header_bar.pack(fill="x", padx=20, pady=(10, 5))
+        style.configure(
+            "Modern.Treeview",
+            background=self.bg_table,
+            foreground=self.fg_text,
+            fieldbackground=self.bg_table,
+            borderwidth=0,
+            rowheight=28,
+            font=("Segoe UI", 9)
+        )
+        style.configure(
+            "Modern.Treeview.Heading",
+            background="#273549",
+            foreground="#e5e7eb",
+            relief="flat",
+            font=("Segoe UI", 9, "bold"),
+            padding=(6, 6)
+        )
+        style.map(
+            "Modern.Treeview",
+            background=[("selected", "#0284c7")],
+            foreground=[("selected", "#ffffff")]
+        )
+        style.configure("Vertical.TScrollbar", background="#273549", troughcolor=self.bg_table, bordercolor=self.bg_main)
+        style.configure("Horizontal.TScrollbar", background="#273549", troughcolor=self.bg_table, bordercolor=self.bg_main)
+
+        # Kad Atas: Tajuk & Butang Utiliti
+        top_card = tk.Frame(self.root, bg=self.bg_card, padx=16, pady=12, highlightbackground="#374151", highlightthickness=1)
+        top_card.pack(fill="x", padx=16, pady=(14, 8))
+
+        title_row = tk.Frame(top_card, bg=self.bg_card)
+        title_row.pack(fill="x", pady=(0, 10))
 
         tk.Label(
-            header_bar,
-            text=f"AUTO BQ GENERATOR v{APP_VERSION} (FORMAT BQ LENGKAP)",
-            font=("Segoe UI", 13, "bold"),
-            bg="#1e1e2e",
-            fg="#89b4fa"
+            title_row,
+            text=f"AUTO BQ GENERATOR  ·  v{APP_VERSION}",
+            font=("Segoe UI", 14, "bold"),
+            bg=self.bg_card,
+            fg=self.accent_blue
         ).pack(side="left")
 
+        tk.Label(
+            title_row,
+            text="  Format BQ Lengkap (BILL B)",
+            font=("Segoe UI", 10),
+            bg=self.bg_card,
+            fg=self.fg_muted
+        ).pack(side="left", pady=(3, 0))
+
         tk.Button(
-            header_bar,
-            text="Kemaskini App (Update)",
+            title_row,
+            text="Kemaskini App",
             command=self.check_for_updates,
-            bg="#cba6f7",
-            fg="#11111b",
+            bg=self.accent_purple,
+            fg="#111827",
             font=("Segoe UI", 9, "bold"),
-            padx=10,
-            pady=4
+            relief="flat",
+            padx=12,
+            pady=5,
+            cursor="hand2"
         ).pack(side="right", padx=(6, 0))
 
         tk.Button(
-            header_bar,
-            text="Urus Harga Auto (Rate DB)",
+            title_row,
+            text="Urus Harga (Rate DB)",
             command=self.manage_rates_popup,
-            bg="#f9e2af",
-            fg="#11111b",
+            bg=self.accent_amber,
+            fg="#111827",
             font=("Segoe UI", 9, "bold"),
-            padx=10,
-            pady=4
+            relief="flat",
+            padx=12,
+            pady=5,
+            cursor="hand2"
+        ).pack(side="right", padx=(6, 0))
+
+        tk.Button(
+            title_row,
+            text="Clear Dokumen",
+            command=self.clear_document,
+            bg=self.accent_slate,
+            fg="#ffffff",
+            font=("Segoe UI", 9, "bold"),
+            relief="flat",
+            padx=12,
+            pady=5,
+            cursor="hand2"
         ).pack(side="right")
 
-        top_frame = tk.Frame(self.root, bg="#1e1e2e")
-        top_frame.pack(fill="x", padx=20, pady=5)
+        # Bar Input Fail PDF & Nama Projek
+        input_grid = tk.Frame(top_card, bg=self.bg_card)
+        input_grid.pack(fill="x")
+        input_grid.columnconfigure(1, weight=1)
 
-        tk.Label(top_frame, text="Fail Drawing (PDF):", bg="#1e1e2e", fg="white", width=18, anchor="w").grid(row=0, column=0, pady=4)
-        tk.Entry(top_frame, textvariable=self.pdf_path, width=64).grid(row=0, column=1, padx=5)
-        tk.Button(top_frame, text="Pilih PDF", command=self.load_pdf, bg="#89b4fa", fg="#11111b", font=("Segoe UI", 9, "bold"), padx=12).grid(row=0, column=2)
+        tk.Label(input_grid, text="Fail Drawing (PDF):", bg=self.bg_card, fg="#e5e7eb", font=("Segoe UI", 9, "bold"), width=18, anchor="w").grid(row=0, column=0, pady=4)
+        tk.Entry(input_grid, textvariable=self.pdf_path, bg="#111827", fg="#f9fafb", insertbackground="#ffffff", relief="flat", font=("Segoe UI", 9)).grid(row=0, column=1, sticky="ew", padx=(0, 8), ipady=4)
+        tk.Button(input_grid, text="Pilih PDF", command=self.load_pdf, bg=self.accent_blue, fg="#111827", font=("Segoe UI", 9, "bold"), relief="flat", padx=14, pady=4, cursor="hand2").grid(row=0, column=2)
 
-        tk.Label(top_frame, text="Nama Projek (Tajuk BQ):", bg="#1e1e2e", fg="white", width=18, anchor="w").grid(row=1, column=0, pady=4)
-        tk.Entry(top_frame, textvariable=self.project_name, width=64).grid(row=1, column=1, padx=5)
-
-        mode_frame = tk.Frame(self.root, bg="#1e1e2e")
-        mode_frame.pack(fill="x", padx=20, pady=(2, 6))
+        tk.Label(input_grid, text="Nama Projek (BQ):", bg=self.bg_card, fg="#e5e7eb", font=("Segoe UI", 9, "bold"), width=18, anchor="w").grid(row=1, column=0, pady=4)
+        tk.Entry(input_grid, textvariable=self.project_name, bg="#111827", fg="#f9fafb", insertbackground="#ffffff", relief="flat", font=("Segoe UI", 9)).grid(row=1, column=1, columnspan=2, sticky="ew", ipady=4)
 
         tk.Checkbutton(
-            mode_frame,
-            text="Isi Harga (Rate RM) Secara Automatik dari Pangkalan Harga (Nyah-tanda untuk kosongkan semua harga / isi manual)",
+            top_card,
+            text="Isi Rate (RM) automatik daripada Pangkalan Harga (nyah-tanda untuk kosongkan harga / isi manual)",
             variable=self.auto_price_var,
             command=self.toggle_pricing_mode,
-            bg="#1e1e2e",
-            fg="#a6e3a1",
-            selectcolor="#2b2b3c",
-            activebackground="#1e1e2e",
-            activeforeground="#a6e3a1",
+            bg=self.bg_card,
+            fg=self.accent_green,
+            selectcolor="#111827",
+            activebackground=self.bg_card,
+            activeforeground=self.accent_green,
             font=("Segoe UI", 9, "bold")
-        ).pack(side="left")
+        ).pack(anchor="w", pady=(8, 0))
+
+        # Kad Tengah: Jadual Item dengan Scrollbar
+        table_card = tk.Frame(self.root, bg=self.bg_card, padx=12, pady=10, highlightbackground="#374151", highlightthickness=1)
+        table_card.pack(fill="both", expand=True, padx=16, pady=4)
 
         cols = ("no", "section", "subhead", "unit", "qty", "rate", "amount")
-        self.tree = ttk.Treeview(self.root, columns=cols, show="headings", height=14)
+        self.tree = ttk.Treeview(table_card, columns=cols, show="headings", style="Modern.Treeview")
+
         self.tree.heading("no", text="No")
         self.tree.heading("section", text="Kategori BQ")
         self.tree.heading("subhead", text="Item / Sub-Tajuk")
@@ -643,40 +721,103 @@ class AutoBQApp:
         self.tree.heading("rate", text="Rate (RM)")
         self.tree.heading("amount", text="Amount (RM)")
 
-        self.tree.column("no", width=40, anchor="center")
-        self.tree.column("section", width=210)
-        self.tree.column("subhead", width=340)
-        self.tree.column("unit", width=60, anchor="center")
-        self.tree.column("qty", width=65, anchor="center")
-        self.tree.column("rate", width=115, anchor="e")
-        self.tree.column("amount", width=125, anchor="e")
-        self.tree.pack(fill="both", expand=True, padx=20, pady=6)
+        self.tree.column("no", width=48, minwidth=42, anchor="center", stretch=False)
+        self.tree.column("section", width=265, minwidth=180, anchor="w", stretch=True)
+        self.tree.column("subhead", width=410, minwidth=240, anchor="w", stretch=True)
+        self.tree.column("unit", width=65, minwidth=55, anchor="center", stretch=False)
+        self.tree.column("qty", width=70, minwidth=60, anchor="center", stretch=False)
+        self.tree.column("rate", width=135, minwidth=110, anchor="e", stretch=False)
+        self.tree.column("amount", width=135, minwidth=110, anchor="e", stretch=False)
+
+        self.tree.tag_configure("oddrow", background="#182232")
+        self.tree.tag_configure("evenrow", background="#1e293b")
+
+        vsb = ttk.Scrollbar(table_card, orient="vertical", command=self.tree.yview, style="Vertical.TScrollbar")
+        hsb = ttk.Scrollbar(table_card, orient="horizontal", command=self.tree.xview, style="Horizontal.TScrollbar")
+        self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        vsb.grid(row=0, column=1, sticky="ns")
+        hsb.grid(row=1, column=0, sticky="ew")
+
+        table_card.rowconfigure(0, weight=1)
+        table_card.columnconfigure(0, weight=1)
         self.tree.bind("<Double-1>", self.edit_item_popup)
 
-        summary_bar = tk.Frame(self.root, bg="#1e1e2e")
-        summary_bar.pack(fill="x", padx=20, pady=2)
+        # Kad Bawah: Ringkasan Jumlah & Butang Tindakan
+        bottom_card = tk.Frame(self.root, bg=self.bg_card, padx=16, pady=10, highlightbackground="#374151", highlightthickness=1)
+        bottom_card.pack(fill="x", padx=16, pady=(4, 14))
+
+        info_row = tk.Frame(bottom_card, bg=self.bg_card)
+        info_row.pack(fill="x", pady=(0, 8))
 
         tk.Label(
-            summary_bar,
-            text="* Klik dua kali pada mana-mana baris untuk ubah QTY, Unit, Rate (RM) atau Spesifikasi",
-            bg="#1e1e2e",
-            fg="#bac2de",
+            info_row,
+            textvariable=self.status_var,
+            bg=self.bg_card,
+            fg=self.fg_muted,
             font=("Segoe UI", 9, "italic")
         ).pack(side="left")
 
         tk.Label(
-            summary_bar,
+            info_row,
             textvariable=self.total_var,
-            bg="#1e1e2e",
-            fg="#a6e3a1",
+            bg=self.bg_card,
+            fg=self.accent_green,
             font=("Segoe UI", 11, "bold")
         ).pack(side="right")
 
-        btn_frame = tk.Frame(self.root, bg="#1e1e2e")
-        btn_frame.pack(pady=12)
-        tk.Button(btn_frame, text="+ Tambah Item Manual", command=self.add_item_popup, bg="#a6e3a1", fg="#11111b", font=("Segoe UI", 10, "bold"), padx=12, pady=6).pack(side="left", padx=6)
-        tk.Button(btn_frame, text="Padam Item Terpilih", command=self.delete_selected_item, bg="#fab387", fg="#11111b", font=("Segoe UI", 10, "bold"), padx=12, pady=6).pack(side="left", padx=6)
-        tk.Button(btn_frame, text="JANA & SIMPAN BQ EXCEL (.xlsx)", command=self.export_excel, bg="#f38ba8", fg="#11111b", font=("Segoe UI", 10, "bold"), padx=16, pady=6).pack(side="left", padx=6)
+        btn_row = tk.Frame(bottom_card, bg=self.bg_card)
+        btn_row.pack(fill="x")
+
+        tk.Button(
+            btn_row,
+            text="+ Tambah Item",
+            command=self.add_item_popup,
+            bg=self.accent_green,
+            fg="#111827",
+            font=("Segoe UI", 9, "bold"),
+            relief="flat",
+            padx=14,
+            pady=7,
+            cursor="hand2"
+        ).pack(side="left", padx=(0, 8))
+
+        tk.Button(
+            btn_row,
+            text="Padam Item Terpilih",
+            command=self.delete_selected_item,
+            bg=self.accent_red,
+            fg="#111827",
+            font=("Segoe UI", 9, "bold"),
+            relief="flat",
+            padx=14,
+            pady=7,
+            cursor="hand2"
+        ).pack(side="left")
+
+        tk.Button(
+            btn_row,
+            text="JANA & SIMPAN BQ EXCEL (.xlsx)",
+            command=self.export_excel,
+            bg=self.accent_blue,
+            fg="#111827",
+            font=("Segoe UI", 10, "bold"),
+            relief="flat",
+            padx=18,
+            pady=7,
+            cursor="hand2"
+        ).pack(side="right")
+
+    def clear_document(self):
+        if self.items or self.pdf_path.get() or self.project_name.get():
+            if not messagebox.askyesno("Clear Dokumen", "Kosongkan dokumen semasa dan set semula senarai item?"):
+                return
+        self.pdf_path.set("")
+        self.project_name.set("")
+        self.items = []
+        self.refresh_table()
+        self.status_var.set("Dokumen dikosongkan. Sedia untuk memuat naik fail PDF baharu.")
 
     def toggle_pricing_mode(self):
         if not self.items:
@@ -700,8 +841,12 @@ class AutoBQApp:
             self.items = extract_from_cad_pdf(path, self.rates_db, self.auto_price_var.get())
             self.refresh_table()
             if not self.items:
+                self.status_var.set("Tiada jadual LEGEND (DETAILS & QTY) dijumpai dalam PDF ini.")
                 messagebox.showwarning("Tiada Legend", "Tiada jadual LEGEND (DETAILS & QTY) dijumpai dalam PDF ini.")
+            else:
+                self.status_var.set(f"{len(self.items)} item dimuatkan. Klik dua kali pada baris untuk sunting.")
         except Exception as e:
+            self.status_var.set("Ralat semasa membaca fail PDF.")
             messagebox.showerror("Ralat", f"Gagal membaca PDF:\n{e}")
 
     def refresh_table(self):
@@ -712,19 +857,20 @@ class AutoBQApp:
             r_num = eval_rate_number(it["rate"])
             amt = float(it["qty"]) * r_num
             grand_total += amt
+            tag = "evenrow" if idx % 2 == 1 else "oddrow"
             self.tree.insert(
-                "", "end", iid=str(idx),
+                "", "end", iid=str(idx), tags=(tag,),
                 values=(
                     idx + 1,
                     it.get("section", "OTHER ITEM"),
                     it.get("subhead", it["description"]),
                     it["unit"],
                     it["qty"],
-                    str(it["rate"]),
+                    format_rate_display(it["rate"]),
                     f"{amt:,.2f}"
                 )
             )
-        self.total_var.set(f"Anggaran Jumlah Keseluruhan: RM {grand_total:,.2f}")
+        self.total_var.set(f"Jumlah Keseluruhan: RM {grand_total:,.2f}")
 
     def edit_item_popup(self, event):
         sel = self.tree.focus()
@@ -735,40 +881,48 @@ class AutoBQApp:
 
         popup = tk.Toplevel(self.root)
         popup.title("Sunting Item & Harga BQ")
-        popup.geometry("460x290")
+        popup.geometry("480x310")
+        popup.configure(bg=self.bg_card)
 
-        tk.Label(popup, text="Kategori:").grid(row=0, column=0, padx=10, pady=5, sticky="w")
-        e_sec = tk.Entry(popup, width=38)
+        tk.Label(popup, text="Kategori:", bg=self.bg_card, fg="#e5e7eb").grid(row=0, column=0, padx=12, pady=6, sticky="w")
+        e_sec = tk.Entry(popup, width=40)
         e_sec.insert(0, item.get("section", "OTHER ITEM"))
-        e_sec.grid(row=0, column=1, padx=10, pady=5)
+        e_sec.grid(row=0, column=1, padx=12, pady=6)
 
-        tk.Label(popup, text="Sub-Tajuk:").grid(row=1, column=0, padx=10, pady=5, sticky="w")
-        e_sub = tk.Entry(popup, width=38)
+        tk.Label(popup, text="Sub-Tajuk:", bg=self.bg_card, fg="#e5e7eb").grid(row=1, column=0, padx=12, pady=6, sticky="w")
+        e_sub = tk.Entry(popup, width=40)
         e_sub.insert(0, item.get("subhead", item["description"]))
-        e_sub.grid(row=1, column=1, padx=10, pady=5)
+        e_sub.grid(row=1, column=1, padx=12, pady=6)
 
-        tk.Label(popup, text="Unit:").grid(row=2, column=0, padx=10, pady=5, sticky="w")
-        e_unit = tk.Entry(popup, width=15)
+        tk.Label(popup, text="Unit:", bg=self.bg_card, fg="#e5e7eb").grid(row=2, column=0, padx=12, pady=6, sticky="w")
+        e_unit = tk.Entry(popup, width=16)
         e_unit.insert(0, item["unit"])
-        e_unit.grid(row=2, column=1, padx=10, pady=5, sticky="w")
+        e_unit.grid(row=2, column=1, padx=12, pady=6, sticky="w")
 
-        tk.Label(popup, text="QTY:").grid(row=3, column=0, padx=10, pady=5, sticky="w")
-        e_qty = tk.Entry(popup, width=15)
+        tk.Label(popup, text="QTY:", bg=self.bg_card, fg="#e5e7eb").grid(row=3, column=0, padx=12, pady=6, sticky="w")
+        e_qty = tk.Entry(popup, width=16)
         e_qty.insert(0, str(item["qty"]))
-        e_qty.grid(row=3, column=1, padx=10, pady=5, sticky="w")
+        e_qty.grid(row=3, column=1, padx=12, pady=6, sticky="w")
 
-        tk.Label(popup, text="Rate (RM):").grid(row=4, column=0, padx=10, pady=5, sticky="w")
-        e_rate = tk.Entry(popup, width=22)
+        tk.Label(popup, text="Rate (RM):", bg=self.bg_card, fg="#e5e7eb").grid(row=4, column=0, padx=12, pady=6, sticky="w")
+        e_rate = tk.Entry(popup, width=24)
         e_rate.insert(0, str(item["rate"]))
-        e_rate.grid(row=4, column=1, padx=10, pady=5, sticky="w")
+        e_rate.grid(row=4, column=1, padx=12, pady=6, sticky="w")
 
         save_to_db_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(popup, text="Simpan harga ini ke Pangkalan Harga Auto", variable=save_to_db_var).grid(row=5, column=1, sticky="w", padx=10)
+        tk.Checkbutton(
+            popup,
+            text="Simpan harga ini ke Pangkalan Harga Auto",
+            variable=save_to_db_var,
+            bg=self.bg_card,
+            fg=self.accent_green,
+            selectcolor="#111827"
+        ).grid(row=5, column=1, sticky="w", padx=12, pady=4)
 
         def save():
             try:
                 q_val = float(e_qty.get())
-                raw_r = e_rate.get().strip()
+                raw_r = e_rate.get().strip().replace(",", "")
                 r_num = eval_rate_number(raw_r)
                 item["section"] = e_sec.get().strip().upper()
                 item["subhead"] = e_sub.get().strip().upper()
@@ -783,7 +937,7 @@ class AutoBQApp:
             except ValueError:
                 messagebox.showerror("Ralat", "QTY dan Rate mestilah nilai atau formula sah.")
 
-        tk.Button(popup, text="Simpan", command=save, bg="#89b4fa", font=("Segoe UI", 9, "bold"), padx=14).grid(row=6, column=1, pady=10, sticky="e", padx=10)
+        tk.Button(popup, text="Simpan", command=save, bg=self.accent_blue, fg="#111827", font=("Segoe UI", 9, "bold"), relief="flat", padx=16, pady=5).grid(row=6, column=1, pady=12, sticky="e", padx=12)
 
     def add_item_popup(self):
         self.items.append({
@@ -810,29 +964,30 @@ class AutoBQApp:
     def manage_rates_popup(self):
         win = tk.Toplevel(self.root)
         win.title("Pangkalan Harga Automatik (rates_db.json)")
-        win.geometry("640x440")
+        win.geometry("660x440")
+        win.configure(bg=self.bg_card)
 
-        tree_r = ttk.Treeview(win, columns=("desc", "rate"), show="headings", height=14)
+        tree_r = ttk.Treeview(win, columns=("desc", "rate"), show="headings", height=14, style="Modern.Treeview")
         tree_r.heading("desc", text="Nama Item Standard")
         tree_r.heading("rate", text="Harga / Formula Rujukan (RM)")
-        tree_r.column("desc", width=420)
-        tree_r.column("rate", width=160, anchor="e")
+        tree_r.column("desc", width=430)
+        tree_r.column("rate", width=180, anchor="e")
         tree_r.pack(fill="both", expand=True, padx=12, pady=10)
 
         def reload_r():
             for row in tree_r.get_children():
                 tree_r.delete(row)
             for k, v in sorted(self.rates_db.items()):
-                tree_r.insert("", "end", iid=k, values=(k, str(v)))
+                tree_r.insert("", "end", iid=k, values=(k, format_rate_display(v)))
 
         reload_r()
 
-        frm = tk.Frame(win)
+        frm = tk.Frame(win, bg=self.bg_card)
         frm.pack(fill="x", padx=12, pady=8)
-        tk.Label(frm, text="Item:").pack(side="left")
+        tk.Label(frm, text="Item:", bg=self.bg_card, fg="#e5e7eb").pack(side="left")
         ent_k = tk.Entry(frm, width=30)
         ent_k.pack(side="left", padx=4)
-        tk.Label(frm, text="RM:").pack(side="left")
+        tk.Label(frm, text="RM:", bg=self.bg_card, fg="#e5e7eb").pack(side="left")
         ent_v = tk.Entry(frm, width=16)
         ent_v.pack(side="left", padx=4)
 
@@ -848,7 +1003,7 @@ class AutoBQApp:
 
         def upsert_rate():
             k = ent_k.get().strip().upper()
-            raw_v = ent_v.get().strip()
+            raw_v = ent_v.get().strip().replace(",", "")
             if not k or not raw_v:
                 return
             if not raw_v.startswith("="):
@@ -863,7 +1018,7 @@ class AutoBQApp:
             if self.auto_price_var.get():
                 self.toggle_pricing_mode()
 
-        tk.Button(frm, text="Simpan / Kemaskini", command=upsert_rate, bg="#a6e3a1", font=("Segoe UI", 9, "bold")).pack(side="left", padx=6)
+        tk.Button(frm, text="Simpan / Kemaskini", command=upsert_rate, bg=self.accent_green, fg="#111827", font=("Segoe UI", 9, "bold"), relief="flat", padx=10).pack(side="left", padx=6)
 
     def check_for_updates(self):
         api_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -929,6 +1084,7 @@ class AutoBQApp:
         if not save_path:
             return
         build_bq_excel(self.project_name.get() or "PROJEK BARU", self.items, save_path)
+        self.status_var.set(f"Fail BQ berjaya disimpan: {os.path.basename(save_path)}")
         messagebox.showinfo("Berjaya", f"Fail BQ Excel berjaya dijana di:\n{save_path}")
 
 
